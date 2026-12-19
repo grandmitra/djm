@@ -12,6 +12,10 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- PapaParse untuk parsing CSV akurat dari Google Sheets -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    <!-- SheetJS untuk Export ke Excel (.xlsx) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <!-- html2pdf untuk generate PDF Nota sebelum dibagikan ke WhatsApp -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 
     <style>
         :root {
@@ -35,7 +39,6 @@
         .safe-bottom-nav {
             padding-bottom: calc(0.5rem + var(--safe-bottom));
         }
-        /* Pengaturan Khusus Cetak PDF / Printer Thermal */
         @media print {
             body * {
                 visibility: hidden;
@@ -134,16 +137,17 @@
     <div id="main-app" class="hidden flex-1 flex flex-col pb-24 sm:pb-6">
         <!-- Header Atas -->
         <header class="bg-blue-600 text-white shadow-md sticky top-0 z-30 safe-header">
-            <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between">
+            <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
                 <div class="flex items-center gap-3">
                     <div class="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center text-lg">
                         <i class="fas fa-store"></i>
                     </div>
                     <div>
                         <h1 class="font-bold text-base sm:text-lg leading-tight">Canvasing Order</h1>
-                        <p class="text-xs text-blue-100 flex items-center gap-1">
+                        <p class="text-xs text-blue-100 flex items-center gap-1.5">
                             <i class="fas fa-user-circle"></i>
                             <span id="header-sales-name">Sales</span>
+                            <span id="header-role-badge" class="hidden px-1.5 py-0.2 bg-amber-400 text-gray-900 rounded text-[10px] font-bold uppercase">ADMIN</span>
                         </p>
                     </div>
                 </div>
@@ -165,22 +169,25 @@
 
             <!-- Navigasi Tab Desktop -->
             <nav class="hidden sm:block bg-blue-700/50 border-t border-blue-500/30">
-                <div class="max-w-5xl mx-auto px-4 flex gap-2 py-2">
-                    <button type="button" onclick="switchTab('order')" id="nav-desk-order" class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-white text-blue-700 shadow-sm transition">
+                <div class="max-w-6xl mx-auto px-4 flex gap-2 py-2 overflow-x-auto">
+                    <button type="button" onclick="switchTab('order')" id="nav-desk-order" class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-white text-blue-700 shadow-sm transition whitespace-nowrap">
                         <i class="fas fa-cart-plus mr-1.5"></i>Buat Order
                     </button>
-                    <button type="button" onclick="switchTab('history')" id="nav-desk-history" class="tab-btn px-4 py-2 rounded-xl text-sm font-medium text-blue-100 hover:bg-white/10 transition">
+                    <button type="button" onclick="switchTab('history')" id="nav-desk-history" class="tab-btn px-4 py-2 rounded-xl text-sm font-medium text-blue-100 hover:bg-white/10 transition whitespace-nowrap">
                         <i class="fas fa-history mr-1.5"></i>History Order
                     </button>
-                    <button type="button" onclick="switchTab('master')" id="nav-desk-master" class="tab-btn hidden px-4 py-2 rounded-xl text-sm font-medium text-blue-100 hover:bg-white/10 transition">
-                        <i class="fas fa-database mr-1.5"></i>Master Data (Produk, Toko, Sales)
+                    <button type="button" onclick="switchTab('admin-detail')" id="nav-desk-admin-detail" class="tab-btn hidden px-4 py-2 rounded-xl text-sm font-medium text-blue-100 hover:bg-white/10 transition whitespace-nowrap">
+                        <i class="fas fa-table mr-1.5"></i>Detail Order (Semua Sales)
+                    </button>
+                    <button type="button" onclick="switchTab('master')" id="nav-desk-master" class="tab-btn hidden px-4 py-2 rounded-xl text-sm font-medium text-blue-100 hover:bg-white/10 transition whitespace-nowrap">
+                        <i class="fas fa-database mr-1.5"></i>Master Data
                     </button>
                 </div>
             </nav>
         </header>
 
         <!-- Konten Utama -->
-        <main class="flex-1 max-w-5xl w-full mx-auto p-4 space-y-6">
+        <main class="flex-1 max-w-6xl w-full mx-auto p-4 space-y-6">
 
             <!-- ================= TAB 1: BUAT / EDIT ORDER ================= -->
             <section id="tab-order" class="space-y-4">
@@ -332,7 +339,7 @@
                                 Reset
                             </button>
                             <button type="button" onclick="openPrintPreviewCurrent()" class="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-sm font-medium transition flex items-center gap-1.5">
-                                <i class="fas fa-print"></i> Cetak PDF
+                                <i class="fas fa-print"></i> Cetak / WA PDF
                             </button>
                             <button type="button" id="btn-save-order" onclick="saveOrder()" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-sm font-bold shadow-lg transition flex items-center gap-1.5">
                                 <i class="fas fa-paper-plane"></i> Simpan & Kirim Order
@@ -342,7 +349,7 @@
                 </div>
             </section>
 
-            <!-- ================= TAB 2: HISTORY ORDER ================= -->
+            <!-- ================= TAB 2: HISTORY ORDER (PER USER) ================= -->
             <section id="tab-history" class="hidden space-y-4">
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
                     <div class="bg-white p-4 rounded-2xl shadow-sm border border-gray-200 flex items-center gap-4">
@@ -384,43 +391,49 @@
                                     Sales: <span id="history-active-sales-badge">-</span>
                                 </span>
                             </div>
-                            <p class="text-xs text-gray-500 mt-0.5">Menampilkan order khusus milik Anda (diurutkan dari update terbaru di paling atas)</p>
+                            <p class="text-xs text-gray-500 mt-0.5">Menampilkan order milik Anda (diurutkan dari update terbaru)</p>
                         </div>
 
                         <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                             <button type="button" onclick="fetchHistoryDirectFromCSV(true)" class="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold transition flex items-center gap-1.5">
-                                <i class="fas fa-sync-alt" id="history-sync-icon"></i> Muat Ulang CSV
+                                <i class="fas fa-sync-alt" id="history-sync-icon"></i> Muat Ulang
                             </button>
-                            <button type="button" onclick="exportHistoryToCSV()" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold transition flex items-center gap-1.5">
-                                <i class="fas fa-file-csv"></i> Export CSV
+                            <button type="button" onclick="exportHistoryToCSV(false)" class="px-3 py-2 bg-slate-700 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold transition flex items-center gap-1.5">
+                                <i class="fas fa-file-csv"></i> CSV
                             </button>
-                            <div class="relative flex-1 sm:w-60">
-                                <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-gray-400">
-                                    <i class="fas fa-search"></i>
-                                </span>
-                                <input type="text" id="history-search" oninput="renderHistoryTable()" placeholder="Cari No Order / Toko / Produk..."
-                                    class="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none">
-                            </div>
-                            <button type="button" onclick="clearHistorySearch()" class="px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-semibold transition flex items-center gap-1">
-                                <i class="fas fa-times"></i> Clear
+                            <button type="button" onclick="exportHistoryToCSV(true)" class="px-3 py-2 bg-green-600 hover:bg-green-700 text-white rounded-xl text-xs font-semibold transition flex items-center gap-1.5">
+                                <i class="fab fa-whatsapp"></i> Kirim CSV WA
+                            </button>
+                            <button type="button" onclick="exportHistoryToExcel(true)" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold transition flex items-center gap-1.5">
+                                <i class="fas fa-file-excel"></i> Excel / WA
                             </button>
                         </div>
                     </div>
 
                     <div class="flex flex-wrap items-end gap-3 bg-gray-50 border border-gray-200 rounded-xl p-3 mb-4">
-                        <div class="flex-1 min-w-[140px]">
-                            <label class="block text-[11px] font-semibold text-gray-600 uppercase mb-1">Start Date (Dari Tgl)</label>
+                        <div class="flex-1 min-w-[180px]">
+                            <label class="block text-[11px] font-semibold text-gray-600 uppercase mb-1">Cari Kata Kunci</label>
+                            <div class="relative">
+                                <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-gray-400">
+                                    <i class="fas fa-search"></i>
+                                </span>
+                                <input type="text" id="history-search" oninput="renderHistoryTable()" placeholder="No Order / Toko / Produk..."
+                                    class="w-full pl-9 pr-3 py-1.5 bg-white border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-blue-500 outline-none">
+                            </div>
+                        </div>
+                        <div class="flex-1 min-w-[130px]">
+                            <label class="block text-[11px] font-semibold text-gray-600 uppercase mb-1">Start Date</label>
                             <input type="date" id="history-start-date" onchange="renderHistoryTable()"
                                 class="w-full px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-blue-500 outline-none">
                         </div>
-                        <div class="flex-1 min-w-[140px]">
-                            <label class="block text-[11px] font-semibold text-gray-600 uppercase mb-1">End Date (Sampai Tgl)</label>
+                        <div class="flex-1 min-w-[130px]">
+                            <label class="block text-[11px] font-semibold text-gray-600 uppercase mb-1">End Date</label>
                             <input type="date" id="history-end-date" onchange="renderHistoryTable()"
                                 class="w-full px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-blue-500 outline-none">
                         </div>
-                        <button type="button" onclick="clearHistoryDateFilter()"
+                        <button type="button" onclick="clearHistoryFilters()"
                             class="px-3 py-1.5 bg-white hover:bg-gray-100 text-gray-700 border border-gray-300 rounded-lg text-xs font-semibold transition">
-                            Reset Tgl
+                            Reset Filter
                         </button>
                     </div>
 
@@ -443,6 +456,115 @@
                             <tbody id="history-tbody" class="divide-y divide-gray-100 text-sm">
                                 <tr>
                                     <td colspan="10" class="py-8 text-center text-gray-400">Memuat riwayat order...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ================= TAB ADMIN: DETAIL ORDER SEMUA SALES (SHEET detail_order) ================= -->
+            <section id="tab-admin-detail" class="hidden space-y-4">
+                <!-- Score Cards Semua Sales -->
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                    <div class="bg-white p-4 rounded-2xl shadow-sm border border-gray-200">
+                        <p class="text-xs text-gray-500 font-medium">Total Baris Detail</p>
+                        <p class="text-xl font-bold text-gray-900 mt-1" id="admin-det-count-rows">0</p>
+                    </div>
+                    <div class="bg-white p-4 rounded-2xl shadow-sm border border-gray-200">
+                        <p class="text-xs text-gray-500 font-medium">Total Qty Order</p>
+                        <p class="text-xl font-bold text-blue-600 mt-1" id="admin-det-total-qty">0</p>
+                    </div>
+                    <div class="bg-white p-4 rounded-2xl shadow-sm border border-gray-200">
+                        <p class="text-xs text-gray-500 font-medium">Total Nilai Order</p>
+                        <p class="text-xl font-bold text-emerald-600 mt-1" id="admin-det-total-val">Rp 0</p>
+                    </div>
+                    <div class="bg-white p-4 rounded-2xl shadow-sm border border-gray-200">
+                        <p class="text-xs text-gray-500 font-medium">Total PPN (11%)</p>
+                        <p class="text-xl font-bold text-amber-600 mt-1" id="admin-det-total-ppn">Rp 0</p>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-4 sm:p-6">
+                    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-4">
+                        <div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <h2 class="text-lg font-bold text-gray-800">Semua Data Sheet <code class="text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded">detail_order</code></h2>
+                                <span class="px-2.5 py-0.5 bg-amber-100 text-amber-800 rounded-full text-xs font-bold">
+                                    <i class="fas fa-shield-alt mr-1"></i>Akses Admin (Semua User)
+                                </span>
+                            </div>
+                            <p class="text-xs text-gray-500 mt-0.5">Menampilkan seluruh rincian produk & transaksi dari semua sales</p>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button type="button" onclick="fetchHistoryDirectFromCSV(true)" class="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold transition flex items-center gap-1.5">
+                                <i class="fas fa-sync-alt"></i> Refresh Data
+                            </button>
+                            <button type="button" onclick="exportAdminDetailToExcel(false)" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-sm transition flex items-center gap-1.5">
+                                <i class="fas fa-file-excel"></i> Export to Excel (.xlsx)
+                            </button>
+                            <button type="button" onclick="exportAdminDetailToExcel(true)" class="px-3.5 py-2 bg-green-600 hover:bg-green-700 text-white rounded-xl text-xs font-bold shadow-sm transition flex items-center gap-1.5">
+                                <i class="fab fa-whatsapp"></i> Excel ke WhatsApp
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Filter Admin Detail Order -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 bg-gray-50 border border-gray-200 rounded-xl p-3 mb-4">
+                        <div class="lg:col-span-2">
+                            <label class="block text-[11px] font-semibold text-gray-600 uppercase mb-1">Cari No. Order / Toko / Produk</label>
+                            <input type="text" id="admin-det-search" oninput="renderAdminDetailTable()" placeholder="Ketik kata kunci..."
+                                class="w-full px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-gray-600 uppercase mb-1">Filter Nama Sales</label>
+                            <select id="admin-det-sales-filter" onchange="renderAdminDetailTable()"
+                                class="w-full px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-blue-500 outline-none">
+                                <option value="">Semua Sales</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-gray-600 uppercase mb-1">Dari Tanggal</label>
+                            <input type="date" id="admin-det-start-date" onchange="renderAdminDetailTable()"
+                                class="w-full px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                        <div class="flex gap-2 items-end">
+                            <div class="flex-1">
+                                <label class="block text-[11px] font-semibold text-gray-600 uppercase mb-1">Sampai Tanggal</label>
+                                <input type="date" id="admin-det-end-date" onchange="renderAdminDetailTable()"
+                                    class="w-full px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-blue-500 outline-none">
+                            </div>
+                            <button type="button" onclick="clearAdminDetailFilters()" title="Reset Filter"
+                                class="px-2.5 py-1.5 bg-white hover:bg-gray-100 text-gray-700 border border-gray-300 rounded-lg text-xs font-semibold">
+                                <i class="fas fa-undo"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Tabel Detail Order Semua User -->
+                    <div class="overflow-x-auto rounded-xl border border-gray-200 max-h-[65vh]">
+                        <table class="w-full text-left border-collapse text-xs">
+                            <thead class="sticky top-0 z-10">
+                                <tr class="bg-gray-100 text-gray-700 uppercase border-b border-gray-200">
+                                    <th class="py-3 px-3 whitespace-nowrap">No</th>
+                                    <th class="py-3 px-3 whitespace-nowrap">Tgl Order</th>
+                                    <th class="py-3 px-3 whitespace-nowrap">No. Order</th>
+                                    <th class="py-3 px-3 whitespace-nowrap">Nama Sales</th>
+                                    <th class="py-3 px-3 whitespace-nowrap">Nama Toko</th>
+                                    <th class="py-3 px-3 whitespace-nowrap">ID Produk</th>
+                                    <th class="py-3 px-3 whitespace-nowrap">Nama Produk</th>
+                                    <th class="py-3 px-3 whitespace-nowrap">Isi / Kemasan</th>
+                                    <th class="py-3 px-3 whitespace-nowrap">Satuan</th>
+                                    <th class="py-3 px-3 text-right whitespace-nowrap">Harga (Rp)</th>
+                                    <th class="py-3 px-3 text-center whitespace-nowrap">Qty Order</th>
+                                    <th class="py-3 px-3 text-right whitespace-nowrap">Nilai Order</th>
+                                    <th class="py-3 px-3 text-right whitespace-nowrap">PPN</th>
+                                </tr>
+                            </thead>
+                            <tbody id="admin-detail-tbody" class="divide-y divide-gray-100">
+                                <tr>
+                                    <td colspan="13" class="py-8 text-center text-gray-400">Memuat data detail_order...</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -545,17 +667,21 @@
 
         <!-- Navigasi Bawah Khusus Mobile (HP) -->
         <nav class="sm:hidden fixed bottom-0 inset-x-0 bg-white border-t border-gray-200 shadow-lg z-30 flex justify-around py-2 safe-bottom-nav">
-            <button type="button" onclick="switchTab('order')" id="nav-mob-order" class="flex flex-col items-center justify-center w-full py-1 text-blue-600 font-semibold text-xs">
-                <i class="fas fa-cart-plus text-lg mb-0.5"></i>
-                <span>Buat Order</span>
+            <button type="button" onclick="switchTab('order')" id="nav-mob-order" class="flex flex-col items-center justify-center w-full py-1 text-blue-600 font-semibold text-[11px]">
+                <i class="fas fa-cart-plus text-base mb-0.5"></i>
+                <span>Order</span>
             </button>
-            <button type="button" onclick="switchTab('history')" id="nav-mob-history" class="flex flex-col items-center justify-center w-full py-1 text-gray-500 font-medium text-xs">
-                <i class="fas fa-history text-lg mb-0.5"></i>
+            <button type="button" onclick="switchTab('history')" id="nav-mob-history" class="flex flex-col items-center justify-center w-full py-1 text-gray-500 font-medium text-[11px]">
+                <i class="fas fa-history text-base mb-0.5"></i>
                 <span>History</span>
             </button>
-            <button type="button" onclick="switchTab('master')" id="nav-mob-master" class="hidden flex-col items-center justify-center w-full py-1 text-gray-500 font-medium text-xs">
-                <i class="fas fa-database text-lg mb-0.5"></i>
-                <span>Master Data</span>
+            <button type="button" onclick="switchTab('admin-detail')" id="nav-mob-admin-detail" class="hidden flex-col items-center justify-center w-full py-1 text-gray-500 font-medium text-[11px]">
+                <i class="fas fa-table text-base mb-0.5"></i>
+                <span>Detail All</span>
+            </button>
+            <button type="button" onclick="switchTab('master')" id="nav-mob-master" class="hidden flex-col items-center justify-center w-full py-1 text-gray-500 font-medium text-[11px]">
+                <i class="fas fa-database text-base mb-0.5"></i>
+                <span>Master</span>
             </button>
         </nav>
     </div>
@@ -697,7 +823,7 @@
                     Tutup
                 </button>
                 <button type="button" id="detail-modal-btn-print" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1.5">
-                    <i class="fas fa-print"></i> Cetak PDF
+                    <i class="fas fa-print"></i> Cetak / WA PDF
                 </button>
                 <button type="button" id="detail-modal-btn-edit" class="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5">
                     <i class="fas fa-edit"></i> Edit Order Ini
@@ -784,7 +910,7 @@
     <div id="modal-print" class="fixed inset-0 bg-black/60 z-50 hidden items-center justify-center p-4 overflow-y-auto" role="dialog" aria-modal="true">
         <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl my-auto max-h-[90vh] overflow-y-auto">
             <div class="flex items-center justify-between pb-3 border-b border-gray-200 mb-4 no-print">
-                <h3 class="text-lg font-bold text-gray-900">Preview Nota Order (Siap Cetak PDF)</h3>
+                <h3 class="text-lg font-bold text-gray-900">Preview Nota Order (PDF & WhatsApp)</h3>
                 <button type="button" onclick="closeModal('modal-print')" class="text-gray-400 hover:text-gray-600 text-xl">
                     <i class="fas fa-times"></i>
                 </button>
@@ -847,12 +973,15 @@
                 </div>
             </div>
 
-            <div class="flex justify-end gap-3 mt-5 no-print">
+            <div class="flex flex-wrap justify-end gap-2 mt-5 no-print">
                 <button type="button" onclick="closeModal('modal-print')" class="px-4 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-sm font-medium">
                     Tutup
                 </button>
-                <button type="button" onclick="triggerPrintOrPdf()" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-bold shadow flex items-center gap-2">
-                    <i class="fas fa-file-pdf"></i> Simpan / Cetak PDF
+                <button type="button" onclick="triggerPrintOrPdf()" class="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-bold shadow flex items-center gap-2">
+                    <i class="fas fa-print"></i> Cetak / Simpan PDF
+                </button>
+                <button type="button" id="btn-share-pdf-wa" onclick="shareNotaPdfToWhatsApp()" class="px-4 py-2.5 bg-green-600 hover:bg-green-700 text-white rounded-xl text-sm font-bold shadow flex items-center gap-2">
+                    <i class="fab fa-whatsapp text-base"></i> Kirim PDF ke WhatsApp
                 </button>
             </div>
         </div>
@@ -914,7 +1043,7 @@
             storesList: [],
             pendingOrders: [],
             remoteHistoryList: [],
-            remoteDetailList: [],
+            allDetailOrderRows: [], // Semua baris dari sheet detail_order (gid=852453170)
             historyList: [],
             hasMasterUpdate: false,
             appsScriptUrl: safeStorage.getItem('canvas_apps_script_url') || DEFAULT_APPS_SCRIPT_URL,
@@ -935,7 +1064,7 @@
         }
 
         // ==========================================
-        // UTILITAS FORMAT, TOAST, MODAL & BRIDGE
+        // UTILITAS FORMAT, TOAST, MODAL & BRIDGE SHARE
         // ==========================================
         function formatRupiah(angka) {
             const num = Number(angka) || 0;
@@ -1089,6 +1218,53 @@
             return '';
         }
 
+        /**
+         * Helper universal untuk menyimpan / membagikan file Base64 (CSV, XLSX, PDF) ke WhatsApp
+         */
+        async function deliverBase64File(fileName, mimeType, base64Data, shareToWhatsApp = false) {
+            const bridge = getAndroidBridge();
+            if (bridge && typeof bridge.saveAndShareBase64File === 'function') {
+                bridge.saveAndShareBase64File(fileName, mimeType, base64Data, Boolean(shareToWhatsApp));
+                return;
+            }
+            if (bridge && typeof bridge.saveBase64File === 'function') {
+                bridge.saveBase64File(fileName, mimeType, base64Data);
+                return;
+            }
+
+            // Konversi Base64 ke Blob untuk Web Share API / Download browser biasa
+            const byteChars = atob(base64Data);
+            const byteNums = new Array(byteChars.length);
+            for (let i = 0; i < byteChars.length; i++) {
+                byteNums[i] = byteChars.charCodeAt(i);
+            }
+            const blob = new Blob([new Uint8Array(byteNums)], { type: mimeType });
+
+            if (shareToWhatsApp && navigator.share && navigator.canShare) {
+                try {
+                    const fileObj = new File([blob], fileName, { type: mimeType });
+                    if (navigator.canShare({ files: [fileObj] })) {
+                        await navigator.share({
+                            files: [fileObj],
+                            title: fileName
+                        });
+                        return;
+                    }
+                } catch (_) {}
+            }
+
+            // Fallback download standar
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = fileName;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            setTimeout(() => URL.revokeObjectURL(url), 1500);
+            showToast(`File ${fileName} berhasil diunduh!`);
+        }
+
         // ==========================================
         // PENGATURAN, CLIPBOARD & KIRIM KE GOOGLE SHEETS
         // ==========================================
@@ -1204,6 +1380,9 @@
             }
         }
 
+        // ==========================================
+        // EXPORT CSV & EXCEL (SALES & ADMIN) + SHARE WHATSAPP
+        // ==========================================
         function getSalesFilteredAndSortedHistory() {
             const loggedSales = String(state.currentUser || '').trim().toLowerCase();
             return state.historyList
@@ -1228,15 +1407,9 @@
                 });
         }
 
-        function exportHistoryToCSV() {
+        function buildHistoryDetailRowsForSales() {
             const salesHistory = getSalesFilteredAndSortedHistory();
-            if (salesHistory.length === 0) {
-                showToast('Belum ada data order milik Anda untuk diexport!', 'error');
-                return;
-            }
-            const rows = [
-                ['Tgl Order', 'No. Order', 'Nama Sales', 'Nama Toko', 'ID Produk', 'Nama Produk', 'Isi / Kemasan', 'Satuan', 'Harga (Rp)', 'Qty Order', 'Nilai Order', 'PPN']
-            ];
+            const result = [];
             salesHistory.forEach(h => {
                 const items = h.items && h.items.length ? h.items : [{
                     productId: h.productId || '',
@@ -1250,47 +1423,219 @@
                 items.forEach(item => {
                     const orderValue = Number(item.total) || 0;
                     const ppn = h.ppn !== undefined && !h.items?.length ? h.ppn : Math.round(orderValue * 0.11);
-                    rows.push([
-                        `"${formatDateDisplay(h.date)}"`,
-                        `"${h.orderNo}"`,
-                        `"${h.salesName}"`,
-                        `"${h.storeName}"`,
-                        `"${item.productId || ''}"`,
-                        `"${item.name}"`,
-                        `"${item.packaging || '-'}"`,
-                        `"${item.unit || '-'}"`,
-                        item.price || 0,
-                        item.qty || 0,
-                        orderValue,
-                        ppn
-                    ]);
+                    result.push({
+                        'Tgl Order': formatDateDisplay(h.date),
+                        'No. Order': h.orderNo,
+                        'Nama Sales': h.salesName,
+                        'Nama Toko': h.storeName,
+                        'ID Produk': item.productId || '',
+                        'Nama Produk': item.name,
+                        'Isi / Kemasan': item.packaging || '-',
+                        'Satuan': item.unit || '-',
+                        'Harga (Rp)': Number(item.price) || 0,
+                        'Qty Order': Number(item.qty) || 0,
+                        'Nilai Order': orderValue,
+                        'PPN': ppn
+                    });
                 });
             });
-            const csvText = '\uFEFF' + rows.map(e => e.join(',')).join('\n');
-            const filename = `History_Order_${state.currentUser || 'Sales'}_${getTodayISO()}.csv`;
+            return result;
+        }
 
-            const bridge = getAndroidBridge();
-            if (bridge && typeof bridge.saveBase64File === 'function') {
-                const base64 = btoa(unescape(encodeURIComponent(csvText)));
-                bridge.saveBase64File(filename, 'text/csv', base64);
-                showToast('File CSV dikirim ke penyimpanan Android!');
+        function exportHistoryToCSV(shareToWhatsApp = false) {
+            const detailRows = buildHistoryDetailRowsForSales();
+            if (detailRows.length === 0) {
+                showToast('Belum ada data order milik Anda untuk diexport!', 'error');
+                return;
+            }
+            const headers = Object.keys(detailRows[0]);
+            const csvLines = [
+                headers.join(','),
+                ...detailRows.map(r => headers.map(h => {
+                    const val = r[h];
+                    return typeof val === 'number' ? val : `"${String(val).replace(/"/g, '""')}"`;
+                }).join(','))
+            ];
+            const csvText = '\uFEFF' + csvLines.join('\n');
+            const base64 = btoa(unescape(encodeURIComponent(csvText)));
+            const filename = `History_Order_${state.currentUser || 'Sales'}_${getTodayISO()}.csv`;
+            deliverBase64File(filename, 'text/csv', base64, shareToWhatsApp);
+        }
+
+        function exportHistoryToExcel(shareToWhatsApp = false) {
+            const detailRows = buildHistoryDetailRowsForSales();
+            if (detailRows.length === 0) {
+                showToast('Belum ada data order milik Anda untuk diexport!', 'error');
+                return;
+            }
+            if (typeof XLSX === 'undefined') {
+                showToast('Library Excel belum siap, gunakan export CSV.', 'error');
+                return;
+            }
+            const ws = XLSX.utils.json_to_sheet(detailRows);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'History_Order');
+            const base64 = XLSX.write(wb, { bookType: 'xlsx', type: 'base64' });
+            const filename = `History_Order_${state.currentUser || 'Sales'}_${getTodayISO()}.xlsx`;
+            deliverBase64File(
+                filename,
+                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                base64,
+                shareToWhatsApp
+            );
+        }
+
+        // ==========================================
+        // TAB ADMIN: DETAIL ORDER SEMUA USER & EXPORT EXCEL
+        // ==========================================
+        function getFilteredAdminDetailRows() {
+            const keyword = (document.getElementById('admin-det-search')?.value || '').trim().toLowerCase();
+            const salesFilter = (document.getElementById('admin-det-sales-filter')?.value || '').trim().toLowerCase();
+            const startDate = document.getElementById('admin-det-start-date')?.value || '';
+            const endDate = document.getElementById('admin-det-end-date')?.value || '';
+
+            return state.allDetailOrderRows.filter(r => {
+                if (salesFilter && String(r.salesName || '').trim().toLowerCase() !== salesFilter) {
+                    return false;
+                }
+                const rowISO = normalizeDateToISO(r.orderDate);
+                if (startDate && (!rowISO || rowISO < startDate)) return false;
+                if (endDate && (!rowISO || rowISO > endDate)) return false;
+
+                if (keyword) {
+                    const hay = `${r.orderNo} ${r.salesName} ${r.storeName} ${r.productId} ${r.productName}`.toLowerCase();
+                    if (!hay.includes(keyword)) return false;
+                }
+                return true;
+            });
+        }
+
+        function populateAdminSalesFilterDropdown() {
+            const select = document.getElementById('admin-det-sales-filter');
+            if (!select) return;
+            const currentVal = select.value;
+            const uniqueSales = Array.from(new Set(
+                state.allDetailOrderRows
+                    .map(r => String(r.salesName || '').trim())
+                    .filter(Boolean)
+            )).sort((a, b) => a.localeCompare(b));
+
+            select.innerHTML = `<option value="">Semua Sales (${uniqueSales.length})</option>` +
+                uniqueSales.map(s => `<option value="${s}">${s}</option>`).join('');
+            if (uniqueSales.includes(currentVal)) {
+                select.value = currentVal;
+            }
+        }
+
+        function clearAdminDetailFilters() {
+            if (document.getElementById('admin-det-search')) document.getElementById('admin-det-search').value = '';
+            if (document.getElementById('admin-det-sales-filter')) document.getElementById('admin-det-sales-filter').value = '';
+            if (document.getElementById('admin-det-start-date')) document.getElementById('admin-det-start-date').value = '';
+            if (document.getElementById('admin-det-end-date')) document.getElementById('admin-det-end-date').value = '';
+            renderAdminDetailTable();
+        }
+
+        function renderAdminDetailTable() {
+            const tbody = document.getElementById('admin-detail-tbody');
+            if (!tbody) return;
+
+            const rows = getFilteredAdminDetailRows();
+            let sumQty = 0;
+            let sumVal = 0;
+            let sumPpn = 0;
+
+            rows.forEach(r => {
+                sumQty += Number(r.qtyOrder) || 0;
+                sumVal += Number(r.orderValue) || 0;
+                sumPpn += Number(r.ppn) || 0;
+            });
+
+            if (document.getElementById('admin-det-count-rows')) {
+                document.getElementById('admin-det-count-rows').textContent = rows.length.toLocaleString('id-ID');
+            }
+            if (document.getElementById('admin-det-total-qty')) {
+                document.getElementById('admin-det-total-qty').textContent = sumQty.toLocaleString('id-ID');
+            }
+            if (document.getElementById('admin-det-total-val')) {
+                document.getElementById('admin-det-total-val').textContent = formatRupiah(sumVal);
+            }
+            if (document.getElementById('admin-det-total-ppn')) {
+                document.getElementById('admin-det-total-ppn').textContent = formatRupiah(sumPpn);
+            }
+
+            if (rows.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="13" class="py-8 text-center text-gray-400">Tidak ada data pada sheet <strong>detail_order</strong> yang sesuai filter.</td></tr>`;
                 return;
             }
 
-            try {
-                const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' });
-                const url = URL.createObjectURL(blob);
-                const link = document.createElement('a');
-                link.href = url;
-                link.download = filename;
-                document.body.appendChild(link);
-                link.click();
-                document.body.removeChild(link);
-                setTimeout(() => URL.revokeObjectURL(url), 1500);
-                showToast('File CSV History Order berhasil diunduh!');
-            } catch (_) {
-                showToast('Unduhan CSV tidak didukung WebView ini. Gunakan bridge Android.', 'info');
+            tbody.innerHTML = rows.map((r, idx) => `
+                <tr class="hover:bg-blue-50/40 transition">
+                    <td class="py-2.5 px-3 text-gray-500 whitespace-nowrap">${idx + 1}</td>
+                    <td class="py-2.5 px-3 text-gray-700 whitespace-nowrap">${formatDateDisplay(r.orderDate)}</td>
+                    <td class="py-2.5 px-3 font-bold text-blue-600 whitespace-nowrap">${r.orderNo}</td>
+                    <td class="py-2.5 px-3 font-semibold text-gray-800 whitespace-nowrap">${r.salesName || '-'}</td>
+                    <td class="py-2.5 px-3 font-medium text-gray-900 whitespace-nowrap">${r.storeName || '-'}</td>
+                    <td class="py-2.5 px-3 text-gray-500 whitespace-nowrap">${r.productId || '-'}</td>
+                    <td class="py-2.5 px-3 font-medium text-gray-900 whitespace-nowrap">${r.productName}</td>
+                    <td class="py-2.5 px-3 text-gray-600 whitespace-nowrap">${r.packaging || '-'}</td>
+                    <td class="py-2.5 px-3 text-gray-600 whitespace-nowrap">${r.unit || '-'}</td>
+                    <td class="py-2.5 px-3 text-right whitespace-nowrap">${formatRupiah(r.price)}</td>
+                    <td class="py-2.5 px-3 text-center font-bold whitespace-nowrap">${Number(r.qtyOrder).toLocaleString('id-ID')}</td>
+                    <td class="py-2.5 px-3 text-right font-bold text-emerald-600 whitespace-nowrap">${formatRupiah(r.orderValue)}</td>
+                    <td class="py-2.5 px-3 text-right text-gray-700 whitespace-nowrap">${formatRupiah(r.ppn)}</td>
+                </tr>
+            `).join('');
+        }
+
+        function exportAdminDetailToExcel(shareToWhatsApp = false) {
+            if (!isAdminUser(state.currentUser, state.currentRole)) {
+                showToast('Hanya Admin yang dapat mengekspor seluruh data detail_order!', 'error');
+                return;
             }
+            const rows = getFilteredAdminDetailRows();
+            if (rows.length === 0) {
+                showToast('Tidak ada data detail_order untuk diexport!', 'error');
+                return;
+            }
+            if (typeof XLSX === 'undefined') {
+                showToast('Library SheetJS belum termuat. Periksa koneksi internet.', 'error');
+                return;
+            }
+
+            const excelData = rows.map((r, idx) => ({
+                'No': idx + 1,
+                'Tgl Order': formatDateDisplay(r.orderDate),
+                'No. Order': r.orderNo,
+                'Nama Sales': r.salesName || '-',
+                'Nama Toko': r.storeName || '-',
+                'ID Produk': r.productId || '',
+                'Nama Produk': r.productName,
+                'Isi / Kemasan': r.packaging || '-',
+                'Satuan': r.unit || '-',
+                'Harga (Rp)': Number(r.price) || 0,
+                'Qty Order': Number(r.qtyOrder) || 0,
+                'Nilai Order': Number(r.orderValue) || 0,
+                'PPN': Number(r.ppn) || 0
+            }));
+
+            const ws = XLSX.utils.json_to_sheet(excelData);
+            ws['!cols'] = [
+                { wch: 5 }, { wch: 13 }, { wch: 16 }, { wch: 18 }, { wch: 24 },
+                { wch: 12 }, { wch: 32 }, { wch: 16 }, { wch: 10 }, { wch: 14 },
+                { wch: 11 }, { wch: 16 }, { wch: 14 }
+            ];
+
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'detail_order');
+
+            const base64 = XLSX.write(wb, { bookType: 'xlsx', type: 'base64' });
+            const filename = `Detail_Order_Semua_Sales_${getTodayISO()}.xlsx`;
+            deliverBase64File(
+                filename,
+                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                base64,
+                shareToWhatsApp
+            );
         }
 
         // ==========================================
@@ -1423,6 +1768,8 @@
                 ]);
 
                 const detailsByOrderNo = {};
+                const flatDetailRows = [];
+
                 rawDetails.forEach((row, rowIdx) => {
                     const orderDate = getColValue(row, ['tgl order', 'tanggal order', 'tanggal', 'date']);
                     const orderNo = getColValue(row, ['no. order', 'no order', 'nomor order', 'order no']);
@@ -1436,9 +1783,26 @@
                     const qtyVal = parseNumber(getColValue(row, ['qty order', 'qty']));
                     const orderValRaw = getColValue(row, ['nilai order', 'nalai order', 'total order']);
                     const orderVal = orderValRaw ? parseNumber(orderValRaw) : (priceVal * qtyVal);
-                    const ppnVal = parseNumber(getColValue(row, ['ppn', 'pajak']));
+                    const ppnRaw = getColValue(row, ['ppn', 'pajak']);
+                    const ppnVal = ppnRaw ? parseNumber(ppnRaw) : Math.round(orderVal * 0.11);
 
                     if (!orderNo || !productName || productName === '-') return;
+
+                    flatDetailRows.push({
+                        orderDate: orderDate || getTodayISO(),
+                        orderNo,
+                        salesName: salesName || '-',
+                        storeName: storeName || '-',
+                        productId: productId || '',
+                        productName,
+                        packaging,
+                        unit,
+                        price: priceVal,
+                        qtyOrder: qtyVal,
+                        orderValue: orderVal,
+                        ppn: ppnVal,
+                        _rowIdx: rowIdx
+                    });
 
                     if (!detailsByOrderNo[orderNo]) detailsByOrderNo[orderNo] = [];
                     detailsByOrderNo[orderNo].push({
@@ -1456,6 +1820,11 @@
                         _storeName: storeName || '-'
                     });
                 });
+
+                // Urutkan detail_order dari baris terbaru di CSV (paling bawah di Google Sheets = paling atas)
+                state.allDetailOrderRows = flatDetailRows.reverse();
+                populateAdminSalesFilterDropdown();
+                renderAdminDetailTable();
 
                 const historyMap = new Map();
                 rawHistory.forEach((row, rowIdx) => {
@@ -1512,7 +1881,7 @@
                 state.remoteHistoryList = Array.from(historyMap.values());
                 rebuildCombinedHistory();
                 renderHistoryTable();
-                if (showNotification) showToast('Resume History & Detail Order dimuat dari CSV!');
+                if (showNotification) showToast('Data History & detail_order berhasil diperbarui dari CSV!');
             } catch (err) {
                 console.error('Gagal mengambil CSV history/detail:', err);
                 rebuildCombinedHistory();
@@ -1566,7 +1935,7 @@
                     statusEl.className = 'mb-4 p-3 rounded-xl bg-emerald-50 text-emerald-700 text-xs flex items-center gap-2';
                     statusEl.innerHTML = `<i class="fas fa-check-circle"></i><span>Data tersinkronisasi! (${state.salesList.length} Sales, ${state.productsList.length} Produk, ${state.storesList.length} Toko)</span>`;
                 }
-                if (manual) showToast('Master data berhasil diperbarui dari CSV (Status Hijau)!');
+                if (manual) showToast('Master data & detail_order berhasil diperbarui!');
             } catch (err) {
                 console.error(err);
                 showToast('Gagal menyinkronkan CSV, menggunakan data lokal.', 'error');
@@ -1585,7 +1954,7 @@
         }
 
         // ==========================================
-        // AUTENTIKASI LOGIN SALES
+        // AUTENTIKASI LOGIN SALES & ADMIN
         // ==========================================
         function renderQuickLoginList() {
             const container = document.getElementById('quick-login-list');
@@ -1627,23 +1996,40 @@
 
         function applyRolePermissions() {
             const adminAccess = isAdminUser(state.currentUser, state.currentRole);
+            const roleBadge = document.getElementById('header-role-badge');
             const deskMasterBtn = document.getElementById('nav-desk-master');
             const mobMasterBtn = document.getElementById('nav-mob-master');
+            const deskAdminDetBtn = document.getElementById('nav-desk-admin-detail');
+            const mobAdminDetBtn = document.getElementById('nav-mob-admin-detail');
             const masterSection = document.getElementById('tab-master');
+            const adminDetSection = document.getElementById('tab-admin-detail');
 
             if (adminAccess) {
+                if (roleBadge) roleBadge.classList.remove('hidden');
                 if (deskMasterBtn) deskMasterBtn.classList.remove('hidden');
+                if (deskAdminDetBtn) deskAdminDetBtn.classList.remove('hidden');
                 if (mobMasterBtn) {
                     mobMasterBtn.classList.remove('hidden');
                     mobMasterBtn.classList.add('flex');
                 }
+                if (mobAdminDetBtn) {
+                    mobAdminDetBtn.classList.remove('hidden');
+                    mobAdminDetBtn.classList.add('flex');
+                }
             } else {
+                if (roleBadge) roleBadge.classList.add('hidden');
                 if (deskMasterBtn) deskMasterBtn.classList.add('hidden');
+                if (deskAdminDetBtn) deskAdminDetBtn.classList.add('hidden');
                 if (mobMasterBtn) {
                     mobMasterBtn.classList.add('hidden');
                     mobMasterBtn.classList.remove('flex');
                 }
+                if (mobAdminDetBtn) {
+                    mobAdminDetBtn.classList.add('hidden');
+                    mobAdminDetBtn.classList.remove('flex');
+                }
                 if (masterSection) masterSection.classList.add('hidden');
+                if (adminDetSection) adminDetSection.classList.add('hidden');
             }
         }
 
@@ -1676,20 +2062,29 @@
         // NAVIGASI TAB
         // ==========================================
         function switchTab(tabName) {
-            if (tabName === 'master' && !isAdminUser(state.currentUser, state.currentRole)) {
-                showToast('Modul Master Data hanya dapat diakses oleh Admin!', 'error');
+            if ((tabName === 'master' || tabName === 'admin-detail') && !isAdminUser(state.currentUser, state.currentRole)) {
+                showToast('Menu ini hanya dapat diakses oleh Admin!', 'error');
                 return;
             }
-            ['order', 'history', 'master'].forEach(t => {
-                document.getElementById(`tab-${t}`).classList.add('hidden');
+            ['order', 'history', 'admin-detail', 'master'].forEach(t => {
+                const sectionEl = document.getElementById(`tab-${t}`);
+                if (sectionEl) sectionEl.classList.add('hidden');
+
                 const deskBtn = document.getElementById(`nav-desk-${t}`);
-                if (deskBtn) deskBtn.classList.add('text-blue-100', 'hover:bg-white/10');
-                if (deskBtn) deskBtn.classList.remove('bg-white', 'text-blue-700', 'shadow-sm');
+                if (deskBtn) {
+                    deskBtn.classList.add('text-blue-100', 'hover:bg-white/10');
+                    deskBtn.classList.remove('bg-white', 'text-blue-700', 'shadow-sm');
+                }
                 const mobBtn = document.getElementById(`nav-mob-${t}`);
-                if (mobBtn) mobBtn.classList.add('text-gray-500', 'font-medium');
-                if (mobBtn) mobBtn.classList.remove('text-blue-600', 'font-semibold');
+                if (mobBtn) {
+                    mobBtn.classList.add('text-gray-500', 'font-medium');
+                    mobBtn.classList.remove('text-blue-600', 'font-semibold');
+                }
             });
-            document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+
+            const activeSection = document.getElementById(`tab-${tabName}`);
+            if (activeSection) activeSection.classList.remove('hidden');
+
             const activeDesk = document.getElementById(`nav-desk-${tabName}`);
             if (activeDesk) {
                 activeDesk.classList.remove('text-blue-100', 'hover:bg-white/10');
@@ -1700,13 +2095,16 @@
                 activeMob.classList.remove('text-gray-500', 'font-medium');
                 activeMob.classList.add('text-blue-600', 'font-semibold');
             }
-            if (tabName === 'history') fetchHistoryDirectFromCSV(false);
+            if (tabName === 'history' || tabName === 'admin-detail') {
+                fetchHistoryDirectFromCSV(false);
+            }
         }
 
         function refreshAllUI() {
             const countEl = document.getElementById('product-match-count');
             if (countEl) countEl.textContent = state.productsList.length;
             renderHistoryTable();
+            renderAdminDetailTable();
             renderMasterProducts();
             renderMasterStores();
             renderMasterSales();
@@ -2054,12 +2452,8 @@
         // ==========================================
         // HISTORY ORDER, SCORE CARD & EDIT
         // ==========================================
-        function clearHistorySearch() {
+        function clearHistoryFilters() {
             document.getElementById('history-search').value = '';
-            renderHistoryTable();
-        }
-
-        function clearHistoryDateFilter() {
             document.getElementById('history-start-date').value = '';
             document.getElementById('history-end-date').value = '';
             renderHistoryTable();
@@ -2134,7 +2528,7 @@
                             <button type="button" onclick="editHistoryOrder(${realIdx})" title="Edit Order" class="px-2.5 py-1.5 bg-amber-100 text-amber-700 hover:bg-amber-200 rounded-lg text-xs font-semibold mr-1">
                                 <i class="fas fa-edit"></i> Edit
                             </button>
-                            <button type="button" onclick="printHistoryOrder(${realIdx})" title="Cetak PDF" class="px-2.5 py-1.5 bg-indigo-100 text-indigo-700 hover:bg-indigo-200 rounded-lg text-xs font-semibold">
+                            <button type="button" onclick="printHistoryOrder(${realIdx})" title="Cetak / WA PDF" class="px-2.5 py-1.5 bg-indigo-100 text-indigo-700 hover:bg-indigo-200 rounded-lg text-xs font-semibold">
                                 <i class="fas fa-print"></i> PDF
                             </button>
                         </td>
@@ -2251,7 +2645,7 @@
         }
 
         // ==========================================
-        // CETAK PDF / NOTA (WEBVIEW SAFE)
+        // CETAK PDF & KIRIM PDF NOTA KE WHATSAPP
         // ==========================================
         function renderPrintModal(orderData) {
             document.getElementById('print-order-no').textContent = orderData.orderNo || '-';
@@ -2319,6 +2713,45 @@
                 window.print();
             } catch (_) {
                 showToast('Gunakan PrintManager native di APK Android untuk simpan PDF.', 'info');
+            }
+        }
+
+        async function shareNotaPdfToWhatsApp() {
+            const area = document.getElementById('print-area');
+            const orderNo = (document.getElementById('print-order-no')?.textContent || 'Nota').trim();
+            const storeName = (document.getElementById('print-store-name')?.textContent || 'Toko').trim().replace(/[^a-zA-Z0-9_-]/g, '_');
+            const filename = `Nota_${orderNo}_${storeName}.pdf`;
+            const btn = document.getElementById('btn-share-pdf-wa');
+
+            if (typeof html2pdf === 'undefined') {
+                showToast('Generator PDF belum siap, gunakan tombol Cetak / Simpan PDF.', 'error');
+                return;
+            }
+
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Menyiapkan PDF...';
+            }
+
+            try {
+                const opt = {
+                    margin: 8,
+                    filename: filename,
+                    image: { type: 'jpeg', quality: 0.98 },
+                    html2canvas: { scale: 2, useCORS: true },
+                    jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+                };
+                const dataUri = await html2pdf().set(opt).from(area).outputPdf('datauristring');
+                const base64 = dataUri.split(',')[1];
+                await deliverBase64File(filename, 'application/pdf', base64, true);
+            } catch (err) {
+                console.error(err);
+                showToast('Gagal membuat PDF untuk WhatsApp.', 'error');
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="fab fa-whatsapp text-base"></i> Kirim PDF ke WhatsApp';
+                }
             }
         }
 
