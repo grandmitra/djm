@@ -1,0 +1,2443 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sales Canvasing App</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Font Awesome untuk Ikon -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- PapaParse untuk parsing CSV akurat dari Google Sheets -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+            color: #1f2937;
+        }
+        /* Pengaturan Khusus Cetak PDF / Printer Thermal */
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            #print-area, #print-area * {
+                visibility: visible;
+            }
+            #print-area {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+                background: white;
+                padding: 15px;
+                box-shadow: none !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Notifikasi Toast (Pengganti alert) -->
+    <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+
+    <!-- Modal Konfirmasi Kustom (Pengganti confirm) -->
+    <div id="confirm-modal" class="fixed inset-0 bg-black bg-opacity-50 z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl">
+            <h3 class="text-lg font-bold text-gray-900 mb-2" id="confirm-title">Konfirmasi</h3>
+            <p class="text-sm text-gray-600 mb-6" id="confirm-message">Apakah Anda yakin?</p>
+            <div class="flex justify-end gap-3">
+                <button id="confirm-cancel" class="px-4 py-2 rounded-xl bg-gray-100 text-gray-700 font-medium hover:bg-gray-200 transition">Batal</button>
+                <button id="confirm-ok" class="px-4 py-2 rounded-xl bg-red-600 text-white font-medium hover:bg-red-700 transition">Ya, Lanjutkan</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- HALAMAN LOGIN -->
+    <div id="login-screen" class="flex-1 flex items-center justify-center p-4 bg-gradient-to-br from-blue-600 to-indigo-800">
+        <div class="bg-white rounded-3xl shadow-2xl w-full max-w-md p-6 sm:p-8">
+            <div class="text-center mb-6">
+                <div class="w-16 h-16 bg-blue-100 text-blue-600 rounded-2xl flex items-center justify-center mx-auto mb-4 text-2xl shadow-sm">
+                    <i class="fas fa-truck-fast"></i>
+                </div>
+                <h1 class="text-2xl font-bold text-gray-900">Sales Canvasing</h1>
+                <p class="text-sm text-gray-500 mt-1">Masuk untuk mulai mencatat orderan toko</p>
+            </div>
+
+            <!-- Status Loading CSV -->
+            <div id="csv-loading-status" class="mb-4 p-3 rounded-xl bg-blue-50 text-blue-700 text-xs flex items-center gap-2">
+                <i class="fas fa-spinner fa-spin"></i>
+                <span>Menyinkronkan data dari Google Sheets...</span>
+            </div>
+
+            <form id="login-form" class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Username / Nama Sales</label>
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-gray-400">
+                            <i class="fas fa-user"></i>
+                        </span>
+                        <input type="text" id="login-username" required placeholder="Masukkan username sales"
+                            class="w-full pl-10 pr-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition text-sm">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Password</label>
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-gray-400">
+                            <i class="fas fa-lock"></i>
+                        </span>
+                        <input type="password" id="login-password" required placeholder="Masukkan password"
+                            class="w-full pl-10 pr-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition text-sm">
+                    </div>
+                </div>
+
+                <button type="submit" class="w-full py-3.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl shadow-md hover:shadow-lg transition flex items-center justify-center gap-2">
+                    <span>Masuk Aplikasi</span>
+                    <i class="fas fa-arrow-right"></i>
+                </button>
+            </form>
+
+            <!-- Bantuan Akun Demo / Daftar Akun Terdeteksi (Default Hidden) -->
+            <div id="quick-login-container" class="hidden mt-6 pt-4 border-t border-gray-100">
+                <p class="text-xs text-gray-500 text-center mb-2">Akun tersedia dari CSV (klik untuk isi cepat):</p>
+                <div id="quick-login-list" class="flex flex-wrap justify-center gap-1.5 max-h-24 overflow-y-auto"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- APLIKASI UTAMA (Setelah Login) -->
+    <div id="main-app" class="hidden flex-1 flex flex-col pb-20 sm:pb-6">
+        <!-- Header Atas -->
+        <header class="bg-blue-600 text-white shadow-md sticky top-0 z-30">
+            <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center text-lg">
+                        <i class="fas fa-store"></i>
+                    </div>
+                    <div>
+                        <h1 class="font-bold text-base sm:text-lg leading-tight">Canvasing Order</h1>
+                        <p class="text-xs text-blue-100 flex items-center gap-1">
+                            <i class="fas fa-user-circle"></i>
+                            <span id="header-sales-name">Sales</span>
+                        </p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="openSheetSettingsModal()" title="Pengaturan Kirim ke Google Sheets" class="px-2.5 py-2 bg-emerald-500 hover:bg-emerald-600 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 shadow-sm">
+                        <i class="fas fa-cloud-upload-alt"></i>
+                        <span class="hidden sm:inline">Koneksi Sheet</span>
+                    </button>
+                    <button onclick="syncAllData(true)" id="btn-refresh-csv" title="Refresh Data CSV" class="relative p-2.5 bg-white/10 hover:bg-white/20 rounded-xl text-sm transition flex items-center gap-1.5">
+                        <i class="fas fa-sync-alt" id="sync-icon"></i>
+                        <span id="refresh-status-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 border border-white shadow-sm" title="Data Master Terkini"></span>
+                    </button>
+                    <button onclick="logout()" class="px-3 py-2 bg-red-500 hover:bg-red-600 rounded-xl text-xs sm:text-sm font-medium transition flex items-center gap-1.5">
+                        <i class="fas fa-sign-out-alt"></i>
+                        <span class="hidden sm:inline">Keluar</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Navigasi Tab Desktop -->
+            <nav class="hidden sm:block bg-blue-700/50 border-t border-blue-500/30">
+                <div class="max-w-5xl mx-auto px-4 flex gap-2 py-2">
+                    <button onclick="switchTab('order')" id="nav-desk-order" class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-white text-blue-700 shadow-sm transition">
+                        <i class="fas fa-cart-plus mr-1.5"></i>Buat Order
+                    </button>
+                    <button onclick="switchTab('history')" id="nav-desk-history" class="tab-btn px-4 py-2 rounded-xl text-sm font-medium text-blue-100 hover:bg-white/10 transition">
+                        <i class="fas fa-history mr-1.5"></i>History Order
+                    </button>
+                    <button onclick="switchTab('master')" id="nav-desk-master" class="tab-btn hidden px-4 py-2 rounded-xl text-sm font-medium text-blue-100 hover:bg-white/10 transition">
+                        <i class="fas fa-database mr-1.5"></i>Master Data (Produk, Toko, Sales)
+                    </button>
+                </div>
+            </nav>
+        </header>
+
+        <!-- Konten Utama -->
+        <main class="flex-1 max-w-5xl w-full mx-auto p-4 space-y-6">
+
+            <!-- ================= TAB 1: BUAT / EDIT ORDER ================= -->
+            <section id="tab-order" class="space-y-4">
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-4 sm:p-6">
+                    <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-gray-100 mb-4">
+                        <div>
+                            <h2 class="text-lg font-bold text-gray-800" id="order-form-title">Buat Orderan Baru</h2>
+                            <p class="text-xs text-gray-500">Pilih toko dan tambahkan produk ke daftar pesanan</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span id="sheet-status-badge" onclick="openSheetSettingsModal()" class="cursor-pointer px-3 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold rounded-full flex items-center gap-1.5 hover:bg-emerald-100 transition">
+                                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                                <span>Sheet Sync: Aktif</span>
+                            </span>
+                            <span id="edit-badge" class="hidden px-3 py-1 bg-amber-100 text-amber-800 text-xs font-semibold rounded-full">
+                                Mode Edit Order
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Info Header Order -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Tgl Order</label>
+                            <input type="date" id="order-date"
+                                class="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-xl text-sm font-medium text-gray-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">No. Order</label>
+                            <input type="text" id="order-number" readonly
+                                class="w-full px-3.5 py-2.5 bg-gray-100 border border-gray-200 rounded-xl text-sm font-bold text-gray-700">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Nama Sales</label>
+                            <input type="text" id="order-sales" readonly
+                                class="w-full px-3.5 py-2.5 bg-gray-100 border border-gray-200 rounded-xl text-sm font-medium text-gray-700">
+                        </div>
+
+                        <!-- Combobox Auto-Suggest + Clear Text: NAMA TOKO -->
+                        <div class="relative" id="store-combobox-wrapper">
+                            <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Nama Toko <span class="text-red-500">*</span></label>
+                            <div class="relative flex items-center">
+                                <span class="absolute left-3 text-gray-400 pointer-events-none">
+                                    <i class="fas fa-store text-xs"></i>
+                                </span>
+                                <input type="text" id="order-store-input" autocomplete="off"
+                                    placeholder="Ketik & pilih nama toko..."
+                                    onfocus="openStoreSuggestions()"
+                                    oninput="onStoreInput()"
+                                    class="w-full pl-9 pr-14 py-2.5 bg-white border border-gray-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                                <button type="button" id="btn-clear-store" onclick="clearStoreSelection()" title="Hapus pilihan toko"
+                                    class="hidden absolute right-2 px-2 py-1 text-gray-400 hover:text-gray-700 rounded-lg text-xs transition">
+                                    <i class="fas fa-times-circle"></i>
+                                </button>
+                            </div>
+                            <input type="hidden" id="order-store" value="">
+                            <div id="store-suggestions" class="hidden absolute z-40 mt-1 w-full bg-white border border-gray-200 rounded-xl shadow-xl max-h-56 overflow-y-auto divide-y divide-gray-100"></div>
+                        </div>
+                    </div>
+
+                    <!-- Tambah Item Produk (COMBOBOX AUTO-SUGGEST + CLEAR TEXT TERPADU) -->
+                    <div class="bg-blue-50/70 border border-blue-100 rounded-2xl p-4 mb-6">
+                        <div class="flex items-center justify-between mb-3">
+                            <h3 class="text-sm font-bold text-blue-900 flex items-center gap-2">
+                                <i class="fas fa-box-open"></i> Tambah Produk ke Order
+                            </h3>
+                            <span class="text-[11px] text-blue-700 font-medium">
+                                <span id="product-match-count">0</span> produk tersedia
+                            </span>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                            <!-- Combobox Auto-Suggest + Clear: PRODUK -->
+                            <div class="sm:col-span-6 relative" id="product-combobox-wrapper">
+                                <label class="block text-xs font-medium text-gray-600 mb-1">Cari & Pilih Produk</label>
+                                <div class="relative flex items-center">
+                                    <span class="absolute left-3 text-gray-400 pointer-events-none">
+                                        <i class="fas fa-search text-xs"></i>
+                                    </span>
+                                    <input type="text" id="product-combobox-input" autocomplete="off"
+                                        placeholder="Ketik nama / ID produk untuk auto-suggest..."
+                                        onfocus="openProductSuggestions()"
+                                        oninput="onProductInput()"
+                                        class="w-full pl-9 pr-14 py-2.5 bg-white border border-blue-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                                    <button type="button" id="btn-clear-prod-search" onclick="clearProductSelection()" title="Hapus pilihan produk"
+                                        class="hidden absolute right-2 px-2 py-1 text-gray-400 hover:text-gray-700 rounded-lg text-xs transition">
+                                        <i class="fas fa-times-circle"></i>
+                                    </button>
+                                </div>
+                                <input type="hidden" id="select-product-index" value="">
+                                <div id="product-suggestions" class="hidden absolute z-40 mt-1 w-full bg-white border border-gray-200 rounded-xl shadow-xl max-h-60 overflow-y-auto divide-y divide-gray-100"></div>
+                            </div>
+
+                            <div class="sm:col-span-3">
+                                <label class="block text-xs font-medium text-gray-600 mb-1">Harga Satuan</label>
+                                <input type="text" id="preview-price" readonly value="Rp 0"
+                                    class="w-full px-3 py-2.5 bg-gray-100 border border-gray-200 rounded-xl text-sm font-semibold text-gray-700">
+                            </div>
+                            <div class="sm:col-span-3 flex gap-2">
+                                <div class="w-24">
+                                    <label class="block text-xs font-medium text-gray-600 mb-1">Qty</label>
+                                    <input type="number" id="input-qty" min="1" value="1"
+                                        class="w-full px-3 py-2.5 bg-white border border-gray-300 rounded-xl text-sm text-center font-bold focus:ring-2 focus:ring-blue-500 outline-none">
+                                </div>
+                                <button type="button" onclick="addOrderItem()" class="flex-1 py-2.5 px-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-sm shadow transition flex items-center justify-center gap-1.5">
+                                    <i class="fas fa-plus"></i> Tambah
+                                </button>
+                            </div>
+                        </div>
+                        <p id="preview-packaging" class="text-xs text-blue-700 mt-2 hidden"></p>
+                    </div>
+
+                    <!-- Tabel Item yang Diorder -->
+                    <div class="overflow-x-auto rounded-xl border border-gray-200 mb-6">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-gray-50 text-gray-600 text-xs uppercase border-b border-gray-200">
+                                    <th class="py-3 px-3">Nama Produk</th>
+                                    <th class="py-3 px-3">Isi / Kemasan</th>
+                                    <th class="py-3 px-3">Satuan</th>
+                                    <th class="py-3 px-3 text-right">Harga (Rp)</th>
+                                    <th class="py-3 px-3 text-center">Qty</th>
+                                    <th class="py-3 px-3 text-right">Total Order</th>
+                                    <th class="py-3 px-3 text-center">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="order-items-tbody" class="divide-y divide-gray-100 text-sm">
+                                <tr>
+                                    <td colspan="7" class="py-8 text-center text-gray-400 text-sm">Belum ada item yang ditambahkan</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Grand Total & Tombol Aksi -->
+                    <div class="bg-gray-900 text-white rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
+                        <div class="flex gap-6 w-full sm:w-auto justify-between sm:justify-start">
+                            <div>
+                                <p class="text-xs text-gray-400 uppercase">Grand Total Qty</p>
+                                <p class="text-xl sm:text-2xl font-bold text-blue-400" id="grand-total-qty">0</p>
+                            </div>
+                            <div class="border-l border-gray-700 pl-6">
+                                <p class="text-xs text-gray-400 uppercase">Grand Total Order</p>
+                                <p class="text-xl sm:text-2xl font-bold text-emerald-400" id="grand-total-order">Rp 0</p>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap gap-2 w-full sm:w-auto justify-end">
+                            <button type="button" onclick="resetOrderForm()" class="px-4 py-2.5 bg-gray-700 hover:bg-gray-600 text-white rounded-xl text-sm font-medium transition">
+                                Reset
+                            </button>
+                            <button type="button" onclick="openPrintPreviewCurrent()" class="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-sm font-medium transition flex items-center gap-1.5">
+                                <i class="fas fa-print"></i> Cetak PDF
+                            </button>
+                            <button type="button" id="btn-save-order" onclick="saveOrder()" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-sm font-bold shadow-lg transition flex items-center gap-1.5">
+                                <i class="fas fa-paper-plane"></i> Simpan & Kirim Order
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ================= TAB 2: HISTORY ORDER ================= -->
+            <section id="tab-history" class="hidden space-y-4">
+                <!-- Score Cards -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+                    <div class="bg-white p-4 rounded-2xl shadow-sm border border-gray-200 flex items-center gap-4">
+                        <div class="w-12 h-12 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center text-xl">
+                            <i class="fas fa-receipt"></i>
+                        </div>
+                        <div>
+                            <p class="text-xs text-gray-500 font-medium">Total Transaksi (<span id="score-sales-label">Sales</span>)</p>
+                            <p class="text-xl font-bold text-gray-900" id="score-total-orders">0</p>
+                        </div>
+                    </div>
+                    <div class="bg-white p-4 rounded-2xl shadow-sm border border-gray-200 flex items-center gap-4">
+                        <div class="w-12 h-12 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center text-xl">
+                            <i class="fas fa-cubes"></i>
+                        </div>
+                        <div>
+                            <p class="text-xs text-gray-500 font-medium">Grand Total Qty</p>
+                            <p class="text-xl font-bold text-gray-900" id="score-total-qty">0</p>
+                        </div>
+                    </div>
+                    <div class="bg-white p-4 rounded-2xl shadow-sm border border-gray-200 flex items-center gap-4">
+                        <div class="w-12 h-12 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center text-xl">
+                            <i class="fas fa-wallet"></i>
+                        </div>
+                        <div>
+                            <p class="text-xs text-gray-500 font-medium">Grand Total Order Value</p>
+                            <p class="text-xl font-bold text-emerald-600" id="score-total-value">Rp 0</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tabel History Order -->
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-4 sm:p-6">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                        <div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <h2 class="text-lg font-bold text-gray-800">Riwayat Order (History)</h2>
+                                <span class="px-2.5 py-0.5 bg-blue-100 text-blue-800 rounded-full text-xs font-semibold flex items-center gap-1">
+                                    <i class="fas fa-user-check text-[10px]"></i>
+                                    Sales: <span id="history-active-sales-badge">-</span>
+                                </span>
+                            </div>
+                            <p class="text-xs text-gray-500 mt-0.5">Menampilkan order khusus milik Anda (diurutkan dari update terbaru di paling atas)</p>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                            <button onclick="fetchHistoryDirectFromCSV(true)" class="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold transition flex items-center gap-1.5">
+                                <i class="fas fa-sync-alt" id="history-sync-icon"></i> Muat Ulang CSV
+                            </button>
+                            <button onclick="exportHistoryToCSV()" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold transition flex items-center gap-1.5">
+                                <i class="fas fa-file-csv"></i> Export CSV
+                            </button>
+                            <!-- Search & Clear Text -->
+                            <div class="relative flex-1 sm:w-60">
+                                <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-gray-400">
+                                    <i class="fas fa-search"></i>
+                                </span>
+                                <input type="text" id="history-search" oninput="renderHistoryTable()" placeholder="Cari No Order / Toko / Produk..."
+                                    class="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                            </div>
+                            <button onclick="clearHistorySearch()" class="px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-semibold transition flex items-center gap-1">
+                                <i class="fas fa-times"></i> Clear
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Filter Tanggal History (Start Date & End Date) -->
+                    <div class="flex flex-wrap items-end gap-3 bg-gray-50 border border-gray-200 rounded-xl p-3 mb-4">
+                        <div class="flex-1 min-w-[140px]">
+                            <label class="block text-[11px] font-semibold text-gray-600 uppercase mb-1">Start Date (Dari Tgl)</label>
+                            <input type="date" id="history-start-date" onchange="renderHistoryTable()"
+                                class="w-full px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                        <div class="flex-1 min-w-[140px]">
+                            <label class="block text-[11px] font-semibold text-gray-600 uppercase mb-1">End Date (Sampai Tgl)</label>
+                            <input type="date" id="history-end-date" onchange="renderHistoryTable()"
+                                class="w-full px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                        <button type="button" onclick="clearHistoryDateFilter()"
+                            class="px-3 py-1.5 bg-white hover:bg-gray-100 text-gray-700 border border-gray-300 rounded-lg text-xs font-semibold transition">
+                            Reset Tgl
+                        </button>
+                    </div>
+
+                    <div class="overflow-x-auto rounded-xl border border-gray-200">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-gray-50 text-gray-600 text-xs uppercase border-b border-gray-200">
+                                    <th class="py-3 px-3 whitespace-nowrap">Tgl Order</th>
+                                    <th class="py-3 px-3 whitespace-nowrap">No. Order (Klik Detail)</th>
+                                    <th class="py-3 px-3 whitespace-nowrap">Nama Sales</th>
+                                    <th class="py-3 px-3 whitespace-nowrap">Nama Toko</th>
+                                    <th class="py-3 px-3 text-center whitespace-nowrap">Total Item</th>
+                                    <th class="py-3 px-3 text-center whitespace-nowrap">Grand Total Qty</th>
+                                    <th class="py-3 px-3 text-right whitespace-nowrap">Grand Total Order</th>
+                                    <th class="py-3 px-3 text-right whitespace-nowrap">PPN</th>
+                                    <th class="py-3 px-3 text-center whitespace-nowrap">Status</th>
+                                    <th class="py-3 px-3 text-center whitespace-nowrap">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="history-tbody" class="divide-y divide-gray-100 text-sm">
+                                <tr>
+                                    <td colspan="10" class="py-8 text-center text-gray-400">Memuat riwayat order...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ================= TAB 3: MASTER DATA (PRODUK, TOKO, SALES) ================= -->
+            <section id="tab-master" class="hidden space-y-4">
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-4 sm:p-6">
+                    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                        <div>
+                            <h2 class="text-lg font-bold text-gray-800">Kelola Master Data</h2>
+                            <p class="text-xs text-gray-500">Tambah, edit, atau hapus data Produk, Toko, dan Sales</p>
+                        </div>
+                        <button onclick="resetLocalOverrides()" class="px-3 py-1.5 bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 rounded-xl text-xs font-medium transition">
+                            <i class="fas fa-undo mr-1"></i> Reset ke Asli CSV
+                        </button>
+                    </div>
+
+                    <!-- Sub-tab Master -->
+                    <div class="flex gap-2 border-b border-gray-200 pb-3 mb-4 overflow-x-auto">
+                        <button onclick="switchMasterSubTab('products')" id="subtab-products" class="px-4 py-2 rounded-xl text-sm font-semibold bg-blue-600 text-white transition whitespace-nowrap">
+                            <i class="fas fa-box mr-1.5"></i>Master Produk (<span id="count-products">0</span>)
+                        </button>
+                        <button onclick="switchMasterSubTab('stores')" id="subtab-stores" class="px-4 py-2 rounded-xl text-sm font-semibold bg-gray-100 text-gray-600 hover:bg-gray-200 transition whitespace-nowrap">
+                            <i class="fas fa-store mr-1.5"></i>Master Toko (<span id="count-stores">0</span>)
+                        </button>
+                        <button onclick="switchMasterSubTab('sales')" id="subtab-sales" class="px-4 py-2 rounded-xl text-sm font-semibold bg-gray-100 text-gray-600 hover:bg-gray-200 transition whitespace-nowrap">
+                            <i class="fas fa-users mr-1.5"></i>Master Sales (<span id="count-sales">0</span>)
+                        </button>
+                    </div>
+
+                    <!-- Sub-konten: PRODUK -->
+                    <div id="master-view-products" class="space-y-4">
+                        <div class="flex flex-col sm:flex-row justify-between gap-2">
+                            <input type="text" id="search-master-products" oninput="renderMasterProducts()" placeholder="Cari produk..." class="px-3.5 py-2 border border-gray-300 rounded-xl text-sm sm:w-64 outline-none focus:ring-2 focus:ring-blue-500">
+                            <button onclick="openProductModal()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold transition flex items-center justify-center gap-1.5">
+                                <i class="fas fa-plus"></i> Tambah Produk
+                            </button>
+                        </div>
+                        <div class="overflow-x-auto rounded-xl border border-gray-200">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-gray-50 text-gray-600 text-xs uppercase border-b border-gray-200">
+                                        <th class="py-3 px-3">Nama Produk</th>
+                                        <th class="py-3 px-3">Isi / Kemasan</th>
+                                        <th class="py-3 px-3">Satuan</th>
+                                        <th class="py-3 px-3 text-right">Harga (Rp)</th>
+                                        <th class="py-3 px-3 text-center">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tbody-master-products" class="divide-y divide-gray-100 text-sm"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Sub-konten: TOKO -->
+                    <div id="master-view-stores" class="hidden space-y-4">
+                        <div class="flex flex-col sm:flex-row justify-between gap-2">
+                            <input type="text" id="search-master-stores" oninput="renderMasterStores()" placeholder="Cari nama toko..." class="px-3.5 py-2 border border-gray-300 rounded-xl text-sm sm:w-64 outline-none focus:ring-2 focus:ring-blue-500">
+                            <button onclick="openStoreModal()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold transition flex items-center justify-center gap-1.5">
+                                <i class="fas fa-plus"></i> Tambah Toko
+                            </button>
+                        </div>
+                        <div class="overflow-x-auto rounded-xl border border-gray-200">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-gray-50 text-gray-600 text-xs uppercase border-b border-gray-200">
+                                        <th class="py-3 px-3">Nama Toko</th>
+                                        <th class="py-3 px-3">Alamat / Keterangan</th>
+                                        <th class="py-3 px-3 text-center">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tbody-master-stores" class="divide-y divide-gray-100 text-sm"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Sub-konten: SALES -->
+                    <div id="master-view-sales" class="hidden space-y-4">
+                        <div class="flex flex-col sm:flex-row justify-between gap-2">
+                            <input type="text" id="search-master-sales" oninput="renderMasterSales()" placeholder="Cari nama sales..." class="px-3.5 py-2 border border-gray-300 rounded-xl text-sm sm:w-64 outline-none focus:ring-2 focus:ring-blue-500">
+                            <button onclick="openSalesModal()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold transition flex items-center justify-center gap-1.5">
+                                <i class="fas fa-plus"></i> Tambah Sales
+                            </button>
+                        </div>
+                        <div class="overflow-x-auto rounded-xl border border-gray-200">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-gray-50 text-gray-600 text-xs uppercase border-b border-gray-200">
+                                        <th class="py-3 px-3">Username / Nama Sales</th>
+                                        <th class="py-3 px-3">Password</th>
+                                        <th class="py-3 px-3 text-center">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tbody-master-sales" class="divide-y divide-gray-100 text-sm"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+        </main>
+
+        <!-- Navigasi Bawah Khusus Mobile (HP) -->
+        <nav class="sm:hidden fixed bottom-0 inset-x-0 bg-white border-t border-gray-200 shadow-lg z-30 flex justify-around py-2">
+            <button onclick="switchTab('order')" id="nav-mob-order" class="flex flex-col items-center justify-center w-full py-1 text-blue-600 font-semibold text-xs">
+                <i class="fas fa-cart-plus text-lg mb-0.5"></i>
+                <span>Buat Order</span>
+            </button>
+            <button onclick="switchTab('history')" id="nav-mob-history" class="flex flex-col items-center justify-center w-full py-1 text-gray-500 font-medium text-xs">
+                <i class="fas fa-history text-lg mb-0.5"></i>
+                <span>History</span>
+            </button>
+            <button onclick="switchTab('master')" id="nav-mob-master" class="hidden flex-col items-center justify-center w-full py-1 text-gray-500 font-medium text-xs">
+                <i class="fas fa-database text-lg mb-0.5"></i>
+                <span>Master Data</span>
+            </button>
+        </nav>
+    </div>
+
+    <!-- ================= MODAL KONEKSI GOOGLE SHEETS (APPS SCRIPT) ================= -->
+    <div id="modal-sheet-settings" class="fixed inset-0 bg-black bg-opacity-60 z-50 hidden items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl my-auto">
+            <div class="flex items-center justify-between pb-3 border-b border-gray-200 mb-4">
+                <h3 class="text-lg font-bold text-gray-900 flex items-center gap-2">
+                    <i class="fas fa-table text-emerald-600"></i> Kirim Otomatis ke Google Sheets
+                </h3>
+                <button onclick="closeModal('modal-sheet-settings')" class="text-gray-400 hover:text-gray-600 text-xl">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+
+            <div class="space-y-4 text-sm text-gray-600">
+                <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-900 space-y-1">
+                    <p><strong>1. Tab History / Resume Order (gid=56316149):</strong> <code>Tgl Order | No. Order | Nama Sales | Nama Toko | Grand Total Qty | Grand Total Order | PPN | Status</code></p>
+                    <p><strong>2. Tab Detail Order (gid=852453170):</strong> <code>Tgl Order | No. Order | Nama Sales | Nama Toko | ID Produk | Nama Produk | Isi / Kemasan | Satuan | Harga (Rp) | Qty Order | Nilai Order | PPN</code></p>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">URL Web App Google Apps Script</label>
+                    <div class="flex gap-2">
+                        <input type="url" id="apps-script-url-input" placeholder="https://script.google.com/macros/s/.../exec"
+                            class="flex-1 px-3 py-2 border border-gray-300 rounded-xl text-xs focus:ring-2 focus:ring-emerald-500 outline-none">
+                        <button type="button" onclick="resetDefaultAppsScriptUrl()" class="px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-semibold">
+                            Default
+                        </button>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <label class="block text-xs font-semibold text-gray-700">Kode Google Apps Script (Salin ke Ekstensi &rarr; Apps Script)</label>
+                        <button type="button" onclick="copyAppsScriptCode()" class="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg text-xs font-semibold">
+                            <i class="fas fa-copy mr-1"></i>Salin Kode
+                        </button>
+                    </div>
+                    <textarea id="apps-script-code-box" readonly rows="10" class="w-full p-2.5 bg-gray-900 text-emerald-400 font-mono text-[11px] rounded-xl outline-none">function doPost(e) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheets = ss.getSheets();
+  var historySheet = sheets[0];
+  var detailSheet = sheets[0];
+  for (var i = 0; i < sheets.length; i++) {
+    var gid = sheets[i].getSheetId().toString();
+    if (gid === "56316149") historySheet = sheets[i];
+    if (gid === "852453170") detailSheet = sheets[i];
+  }
+  var data = JSON.parse(e.postData.contents);
+  // 1. Simpan Resume ke History Order (gid=56316149)
+  historySheet.appendRow([
+    String(data.date || ""),
+    String(data.orderNo || ""),
+    String(data.salesName || ""),
+    String(data.storeName || ""),
+    Number(data.totalQty || 0),
+    Number(data.totalValue || 0),
+    Number(data.ppn || 0),
+    "Terkirim"
+  ]);
+  // 2. Simpan Rincian Item ke Detail Order (gid=852453170)
+  var rows = data.rows || [];
+  for (var r = 0; r < rows.length; r++) {
+    var row = rows[r];
+    detailSheet.appendRow([
+      String(row.orderDate || ""),
+      String(row.orderNo || ""),
+      String(row.salesName || ""),
+      String(row.storeName || ""),
+      String(row.productId || ""),
+      String(row.productName || ""),
+      String(row.packaging || ""),
+      String(row.unit || ""),
+      Number(row.price || 0),
+      Number(row.qtyOrder || 0),
+      Number(row.orderValue || 0),
+      Number(row.ppn || 0)
+    ]);
+  }
+  return ContentService.createTextOutput(JSON.stringify({status: "success"}))
+    .setMimeType(ContentService.MimeType.JSON);
+}</textarea>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeModal('modal-sheet-settings')" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-medium">
+                        Batal
+                    </button>
+                    <button type="button" onclick="saveAppsScriptUrl()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold">
+                        Simpan Pengaturan
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= MODAL DETAIL ORDER (SAAT NO. ORDER DIKLIK) ================= -->
+    <div id="modal-order-detail" class="fixed inset-0 bg-black bg-opacity-60 z-50 hidden items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl max-w-3xl w-full p-6 shadow-2xl my-auto">
+            <div class="flex items-center justify-between pb-3 border-b border-gray-200 mb-4">
+                <div>
+                    <h3 class="text-lg font-bold text-gray-900 flex items-center gap-2">
+                        <i class="fas fa-file-invoice text-blue-600"></i>
+                        <span>Detail Order: <span id="detail-modal-order-no" class="text-blue-600">-</span></span>
+                    </h3>
+                    <p class="text-xs text-gray-500 mt-0.5" id="detail-modal-meta">-</p>
+                </div>
+                <button onclick="closeModal('modal-order-detail')" class="text-gray-400 hover:text-gray-600 text-xl">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+
+            <div class="overflow-x-auto rounded-xl border border-gray-200 mb-4">
+                <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                    <thead>
+                        <tr class="bg-gray-50 text-gray-600 text-xs uppercase border-b border-gray-200">
+                            <th class="py-2.5 px-3">ID Produk</th>
+                            <th class="py-2.5 px-3">Nama Produk</th>
+                            <th class="py-2.5 px-3">Kemasan</th>
+                            <th class="py-2.5 px-3">Satuan</th>
+                            <th class="py-2.5 px-3 text-right">Harga (Rp)</th>
+                            <th class="py-2.5 px-3 text-center">Qty</th>
+                            <th class="py-2.5 px-3 text-right">Nilai Order</th>
+                        </tr>
+                    </thead>
+                    <tbody id="detail-modal-tbody" class="divide-y divide-gray-100"></tbody>
+                    <tfoot>
+                        <tr class="bg-gray-50 font-bold border-t border-gray-300">
+                            <td colspan="5" class="py-2.5 px-3 text-right">GRAND TOTAL</td>
+                            <td class="py-2.5 px-3 text-center text-blue-700" id="detail-modal-total-qty">0</td>
+                            <td class="py-2.5 px-3 text-right text-emerald-700" id="detail-modal-total-val">Rp 0</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+
+            <div class="flex flex-wrap justify-end gap-2">
+                <button type="button" onclick="closeModal('modal-order-detail')" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs sm:text-sm font-medium">
+                    Tutup
+                </button>
+                <button type="button" id="detail-modal-btn-print" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1.5">
+                    <i class="fas fa-print"></i> Cetak PDF
+                </button>
+                <button type="button" id="detail-modal-btn-edit" class="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5">
+                    <i class="fas fa-edit"></i> Edit Order Ini
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= MODAL FORM MASTER DATA ================= -->
+    <!-- Modal Produk -->
+    <div id="modal-product" class="fixed inset-0 bg-black bg-opacity-50 z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl">
+            <h3 class="text-lg font-bold text-gray-900 mb-4" id="modal-product-title">Tambah Produk</h3>
+            <form id="form-product" class="space-y-3">
+                <input type="hidden" id="prod-edit-index">
+                <div>
+                    <label class="block text-xs font-semibold text-gray-600 mb-1">Nama Produk *</label>
+                    <input type="text" id="prod-name" required class="w-full px-3.5 py-2 border border-gray-300 rounded-xl text-sm">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 mb-1">Isi / Kemasan</label>
+                        <input type="text" id="prod-packaging" placeholder="Contoh: 12 pcs / dus" class="w-full px-3.5 py-2 border border-gray-300 rounded-xl text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 mb-1">Satuan</label>
+                        <input type="text" id="prod-unit" placeholder="Contoh: Dus / Pcs" class="w-full px-3.5 py-2 border border-gray-300 rounded-xl text-sm">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-600 mb-1">Harga (Rp) *</label>
+                    <input type="number" id="prod-price" required min="0" class="w-full px-3.5 py-2 border border-gray-300 rounded-xl text-sm">
+                </div>
+                <div class="flex justify-end gap-2 pt-3">
+                    <button type="button" onclick="closeModal('modal-product')" class="px-4 py-2 bg-gray-100 rounded-xl text-sm font-medium">Batal</button>
+                    <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-semibold">Simpan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Toko -->
+    <div id="modal-store" class="fixed inset-0 bg-black bg-opacity-50 z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl">
+            <h3 class="text-lg font-bold text-gray-900 mb-4" id="modal-store-title">Tambah Toko</h3>
+            <form id="form-store" class="space-y-3">
+                <input type="hidden" id="store-edit-index">
+                <div>
+                    <label class="block text-xs font-semibold text-gray-600 mb-1">Nama Toko *</label>
+                    <input type="text" id="store-name" required class="w-full px-3.5 py-2 border border-gray-300 rounded-xl text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-600 mb-1">Alamat / Keterangan</label>
+                    <input type="text" id="store-address" placeholder="Opsional" class="w-full px-3.5 py-2 border border-gray-300 rounded-xl text-sm">
+                </div>
+                <div class="flex justify-end gap-2 pt-3">
+                    <button type="button" onclick="closeModal('modal-store')" class="px-4 py-2 bg-gray-100 rounded-xl text-sm font-medium">Batal</button>
+                    <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-semibold">Simpan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Sales -->
+    <div id="modal-sales" class="fixed inset-0 bg-black bg-opacity-50 z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl">
+            <h3 class="text-lg font-bold text-gray-900 mb-4" id="modal-sales-title">Tambah Sales</h3>
+            <form id="form-sales" class="space-y-3">
+                <input type="hidden" id="sales-edit-index">
+                <div>
+                    <label class="block text-xs font-semibold text-gray-600 mb-1">Username / Nama Sales *</label>
+                    <input type="text" id="sales-username" required class="w-full px-3.5 py-2 border border-gray-300 rounded-xl text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-600 mb-1">Password *</label>
+                    <input type="text" id="sales-password" required class="w-full px-3.5 py-2 border border-gray-300 rounded-xl text-sm">
+                </div>
+                <div class="flex justify-end gap-2 pt-3">
+                    <button type="button" onclick="closeModal('modal-sales')" class="px-4 py-2 bg-gray-100 rounded-xl text-sm font-medium">Batal</button>
+                    <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-semibold">Simpan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ================= MODAL PREVIEW CETAK PDF / NOTA ================= -->
+    <div id="modal-print" class="fixed inset-0 bg-black bg-opacity-60 z-50 hidden items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl my-auto">
+            <div class="flex items-center justify-between pb-3 border-b border-gray-200 mb-4 no-print">
+                <h3 class="text-lg font-bold text-gray-900">Preview Nota Order (Siap Cetak PDF)</h3>
+                <button onclick="closeModal('modal-print')" class="text-gray-400 hover:text-gray-600 text-xl">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+
+            <!-- Area yang akan dicetak ke PDF -->
+            <div id="print-area" class="border border-gray-200 rounded-xl p-5 bg-white text-gray-800">
+                <div class="flex justify-between items-start border-b-2 border-gray-800 pb-4 mb-4">
+                    <div>
+                        <h2 class="text-xl font-bold uppercase tracking-wide">NOTA PESANAN (SALES ORDER)</h2>
+                        <p class="text-xs text-gray-500 mt-0.5">Canvasing Sales Distribution</p>
+                    </div>
+                    <div class="text-right text-xs">
+                        <p class="font-bold text-sm text-gray-900" id="print-order-no">ORD-0000</p>
+                        <p class="text-gray-500" id="print-date">-</p>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4 text-xs mb-4 bg-gray-50 p-3 rounded-lg">
+                    <div>
+                        <p class="text-gray-500">Nama Toko:</p>
+                        <p class="font-bold text-sm text-gray-900" id="print-store-name">-</p>
+                    </div>
+                    <div class="text-right">
+                        <p class="text-gray-500">Salesman:</p>
+                        <p class="font-bold text-sm text-gray-900" id="print-sales-name">-</p>
+                    </div>
+                </div>
+
+                <table class="w-full text-left border-collapse text-xs mb-4">
+                    <thead>
+                        <tr class="border-y border-gray-400 bg-gray-100">
+                            <th class="py-2 px-2">No</th>
+                            <th class="py-2 px-2">Nama Produk</th>
+                            <th class="py-2 px-2">Kemasan</th>
+                            <th class="py-2 px-2">Satuan</th>
+                            <th class="py-2 px-2 text-right">Harga</th>
+                            <th class="py-2 px-2 text-center">Qty</th>
+                            <th class="py-2 px-2 text-right">Total</th>
+                        </tr>
+                    </thead>
+                    <tbody id="print-items-tbody" class="divide-y divide-gray-200"></tbody>
+                    <tfoot>
+                        <tr class="border-t-2 border-gray-800 font-bold text-sm">
+                            <td colspan="5" class="py-2.5 px-2 text-right">GRAND TOTAL</td>
+                            <td class="py-2.5 px-2 text-center" id="print-grand-qty">0</td>
+                            <td class="py-2.5 px-2 text-right" id="print-grand-total">Rp 0</td>
+                        </tr>
+                    </tfoot>
+                </table>
+
+                <div class="grid grid-cols-2 gap-4 text-center text-xs pt-6 mt-4 border-t border-dashed border-gray-300">
+                    <div>
+                        <p class="text-gray-500 mb-10">Penerima / Pemilik Toko,</p>
+                        <p class="font-semibold">( ______________________ )</p>
+                    </div>
+                    <div>
+                        <p class="text-gray-500 mb-10">Hormat Kami (Sales),</p>
+                        <p class="font-semibold" id="print-sign-sales">( ______________________ )</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex justify-end gap-3 mt-5 no-print">
+                <button onclick="closeModal('modal-print')" class="px-4 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-sm font-medium">
+                    Tutup
+                </button>
+                <button onclick="window.print()" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-bold shadow flex items-center gap-2">
+                    <i class="fas fa-file-pdf"></i> Simpan / Cetak PDF
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // KONFIGURASI LINK CSV & APPS SCRIPT GOOGLE SHEETS
+        // ==========================================
+        const CSV_URLS = {
+            sales: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRtXWXi0kkBNIXIi98Po3oISk9Xg5PjTg2moXzaLiV_vC1MUmPxHe98IJehTQre6ToVH2Ql7RQgh0zA/pub?gid=886402196&single=true&output=csv',
+            products: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRtXWXi0kkBNIXIi98Po3oISk9Xg5PjTg2moXzaLiV_vC1MUmPxHe98IJehTQre6ToVH2Ql7RQgh0zA/pub?gid=1505612184&single=true&output=csv',
+            stores: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRtXWXi0kkBNIXIi98Po3oISk9Xg5PjTg2moXzaLiV_vC1MUmPxHe98IJehTQre6ToVH2Ql7RQgh0zA/pub?gid=1220300757&single=true&output=csv',
+            history: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRtXWXi0kkBNIXIi98Po3oISk9Xg5PjTg2moXzaLiV_vC1MUmPxHe98IJehTQre6ToVH2Ql7RQgh0zA/pub?gid=56316149&single=true&output=csv',
+            orderDetail: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRtXWXi0kkBNIXIi98Po3oISk9Xg5PjTg2moXzaLiV_vC1MUmPxHe98IJehTQre6ToVH2Ql7RQgh0zA/pub?gid=852453170&single=true&output=csv'
+        };
+
+        const DEFAULT_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwNZoOQza40Cp6YhLNhst-sJ2igzV-NneiltTV_KdbmG6By-yrVQz3JaJk9Qg88huW9ew/exec';
+
+        // ==========================================
+        // STATE APLIKASI
+        // ==========================================
+        let state = {
+            currentUser: null,
+            currentRole: 'sales',
+            salesList: [],
+            productsList: [],
+            storesList: [],
+            pendingOrders: [],
+            remoteHistoryList: [],
+            remoteDetailList: [],
+            historyList: [],
+            hasMasterUpdate: false,
+            appsScriptUrl: localStorage.getItem('canvas_apps_script_url') || DEFAULT_APPS_SCRIPT_URL,
+            currentOrder: {
+                orderNo: '',
+                storeName: '',
+                salesName: '',
+                date: '',
+                items: [],
+                isEditing: false
+            }
+        };
+
+        function isAdminUser(username, role = '') {
+            const u = String(username || '').trim().toLowerCase();
+            const r = String(role || '').trim().toLowerCase();
+            return r === 'admin' || u === 'admin' || u.includes('admin');
+        }
+
+        // ==========================================
+        // FUNGSI UTILITAS FORMAT & NOTIFIKASI
+        // ==========================================
+        function formatRupiah(angka) {
+            const num = Number(angka) || 0;
+            return 'Rp ' + num.toLocaleString('id-ID');
+        }
+
+        function parseNumber(val) {
+            if (typeof val === 'number') return val;
+            if (!val) return 0;
+            const cleaned = String(val).replace(/[^0-9.-]+/g, '');
+            return Number(cleaned) || 0;
+        }
+
+        function getColValue(row, candidates) {
+            if (!row || typeof row !== 'object') return '';
+            const normalizedMap = {};
+            Object.keys(row).forEach((key) => {
+                normalizedMap[key.trim().toLowerCase().replace(/\s+/g, ' ')] = row[key];
+            });
+            for (const candidate of candidates) {
+                const key = candidate.trim().toLowerCase().replace(/\s+/g, ' ');
+                if (Object.prototype.hasOwnProperty.call(normalizedMap, key)) {
+                    const val = normalizedMap[key];
+                    if (val !== undefined && val !== null && String(val).trim() !== '') {
+                        return String(val).trim();
+                    }
+                }
+            }
+            return '';
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+            const styleMap = {
+                success: { bg: 'bg-emerald-600', icon: 'fa-check-circle' },
+                error: { bg: 'bg-red-600', icon: 'fa-exclamation-circle' },
+                info: { bg: 'bg-blue-600', icon: 'fa-info-circle' }
+            };
+            const cfg = styleMap[type] || styleMap.success;
+            const toast = document.createElement('div');
+            toast.className = `${cfg.bg} text-white px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-medium flex items-center gap-2.5 pointer-events-auto transition-all duration-300`;
+            toast.innerHTML = `<i class="fas ${cfg.icon}"></i><span>${message}</span>`;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-x-4');
+                setTimeout(() => toast.remove(), 300);
+            }, 3200);
+        }
+
+        function showConfirm(title, message, onConfirm) {
+            const modal = document.getElementById('confirm-modal');
+            const titleEl = document.getElementById('confirm-title');
+            const msgEl = document.getElementById('confirm-message');
+            const okBtn = document.getElementById('confirm-ok');
+            const cancelBtn = document.getElementById('confirm-cancel');
+            if (!modal || !okBtn || !cancelBtn) {
+                if (typeof onConfirm === 'function') onConfirm();
+                return;
+            }
+            titleEl.textContent = title || 'Konfirmasi';
+            msgEl.textContent = message || 'Apakah Anda yakin?';
+            const cleanup = () => {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+                okBtn.removeEventListener('click', handleOk);
+                cancelBtn.removeEventListener('click', handleCancel);
+            };
+            const handleOk = () => { cleanup(); if (typeof onConfirm === 'function') onConfirm(); };
+            const handleCancel = () => { cleanup(); };
+            okBtn.addEventListener('click', handleOk);
+            cancelBtn.addEventListener('click', handleCancel);
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function openModal(modalId) {
+            const modal = document.getElementById(modalId);
+            if (!modal) return;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeModal(modalId) {
+            const modal = document.getElementById(modalId);
+            if (!modal) return;
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function getTodayISO() {
+            const now = new Date();
+            const y = now.getFullYear();
+            const m = String(now.getMonth() + 1).padStart(2, '0');
+            const d = String(now.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        function formatDateDisplay(val) {
+            const iso = normalizeDateToISO(val);
+            if (!iso) return val || '-';
+            const [y, m, d] = iso.split('-');
+            return `${d}/${m}/${y}`;
+        }
+
+        function normalizeDateToISO(dateStr) {
+            if (!dateStr) return '';
+            const s = String(dateStr).trim();
+            if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+            const parts = s.split(/[\/\-]/);
+            if (parts.length === 3) {
+                if (parts[0].length === 4) {
+                    return `${parts[0]}-${parts[1].padStart(2, '0')}-${parts[2].padStart(2, '0')}`;
+                }
+                const d = parts[0].padStart(2, '0');
+                const m = parts[1].padStart(2, '0');
+                const y = parts[2].length === 2 ? `20${parts[2]}` : parts[2];
+                if (Number(m) >= 1 && Number(m) <= 12 && Number(d) >= 1 && Number(d) <= 31) {
+                    return `${y}-${m}-${d}`;
+                }
+            }
+            return '';
+        }
+
+        // ==========================================
+        // PENGATURAN & KIRIM KE GOOGLE SHEETS
+        // ==========================================
+        function updateSheetStatusBadge() {
+            const badge = document.getElementById('sheet-status-badge');
+            if (!badge) return;
+            if (state.appsScriptUrl) {
+                badge.className = 'cursor-pointer px-3 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold rounded-full flex items-center gap-1.5 hover:bg-emerald-100 transition';
+                badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span><span>Sheet Sync: Aktif</span>';
+            } else {
+                badge.className = 'cursor-pointer px-3 py-1 bg-amber-50 text-amber-700 border border-amber-200 text-xs font-medium rounded-full flex items-center gap-1.5 hover:bg-amber-100 transition';
+                badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-500"></span><span>Sheet Sync: Belum Diatur</span>';
+            }
+        }
+
+        function openSheetSettingsModal() {
+            document.getElementById('apps-script-url-input').value = state.appsScriptUrl;
+            openModal('modal-sheet-settings');
+        }
+
+        function resetDefaultAppsScriptUrl() {
+            state.appsScriptUrl = DEFAULT_APPS_SCRIPT_URL;
+            localStorage.setItem('canvas_apps_script_url', DEFAULT_APPS_SCRIPT_URL);
+            document.getElementById('apps-script-url-input').value = DEFAULT_APPS_SCRIPT_URL;
+            updateSheetStatusBadge();
+            showToast('URL Koneksi dikembalikan ke URL default!');
+        }
+
+        function saveAppsScriptUrl() {
+            const url = document.getElementById('apps-script-url-input').value.trim();
+            state.appsScriptUrl = url || DEFAULT_APPS_SCRIPT_URL;
+            localStorage.setItem('canvas_apps_script_url', state.appsScriptUrl);
+            updateSheetStatusBadge();
+            closeModal('modal-sheet-settings');
+            showToast('URL Koneksi Google Sheets berhasil disimpan!');
+        }
+
+        function copyAppsScriptCode() {
+            const box = document.getElementById('apps-script-code-box');
+            box.select();
+            box.setSelectionRange(0, 99999);
+            document.execCommand('copy');
+            showToast('Kode Google Apps Script berhasil disalin!');
+        }
+
+        async function sendOrderToGoogleSheet(orderRecord) {
+            if (!state.appsScriptUrl) return false;
+            try {
+                const items = orderRecord.items || [];
+                const rows = items.map(item => {
+                    const orderValue = Number(item.total) || (Number(item.price) * Number(item.qty)) || 0;
+                    const ppn = Math.round(orderValue * 0.11);
+                    return {
+                        orderDate: formatDateDisplay(orderRecord.date),
+                        orderNo: orderRecord.orderNo,
+                        salesName: orderRecord.salesName,
+                        storeName: orderRecord.storeName,
+                        productId: item.productId || '',
+                        productName: item.name,
+                        packaging: item.packaging,
+                        unit: item.unit,
+                        price: item.price,
+                        qtyOrder: item.qty,
+                        orderValue: orderValue,
+                        ppn: ppn,
+                        status: 'Terkirim'
+                    };
+                });
+
+                const payload = {
+                    orderNo: orderRecord.orderNo,
+                    storeName: orderRecord.storeName,
+                    totalQty: orderRecord.totalQty,
+                    totalValue: orderRecord.totalValue,
+                    ppn: orderRecord.ppn || rows.reduce((s, r) => s + (Number(r.ppn) || 0), 0),
+                    salesName: orderRecord.salesName,
+                    date: formatDateDisplay(orderRecord.date),
+                    rows: rows
+                };
+
+                await fetch(state.appsScriptUrl, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify(payload)
+                });
+                return true;
+            } catch (err) {
+                console.error('Gagal mengirim ke Google Sheets:', err);
+                return false;
+            }
+        }
+
+        // Ambil data history khusus milik sales yang sedang login & urutkan update terakhir di paling atas
+        function getSalesFilteredAndSortedHistory() {
+            const loggedSales = String(state.currentUser || '').trim().toLowerCase();
+            return state.historyList
+                .filter(h => {
+                    if (!loggedSales) return true;
+                    return String(h.salesName || '').trim().toLowerCase() === loggedSales;
+                })
+                .sort((a, b) => {
+                    // 1. Prioritaskan timestamp update terakhir jika ada
+                    const tsA = Number(a.updatedAt) || 0;
+                    const tsB = Number(b.updatedAt) || 0;
+                    if (tsA !== tsB) return tsB - tsA;
+
+                    // 2. Bandingkan tanggal order (YYYY-MM-DD) terbaru di paling atas
+                    const dateA = normalizeDateToISO(a.date) || '0000-00-00';
+                    const dateB = normalizeDateToISO(b.date) || '0000-00-00';
+                    if (dateA !== dateB) return dateB.localeCompare(dateA);
+
+                    // 3. Bandingkan urutan baris terbaru dari CSV (baris bawah di sheet = input paling baru)
+                    const rowOrderA = Number(a._rowOrder) || 0;
+                    const rowOrderB = Number(b._rowOrder) || 0;
+                    if (rowOrderA !== rowOrderB) return rowOrderB - rowOrderA;
+
+                    return String(b.orderNo || '').localeCompare(String(a.orderNo || ''));
+                });
+        }
+
+        function exportHistoryToCSV() {
+            const salesHistory = getSalesFilteredAndSortedHistory();
+            if (salesHistory.length === 0) {
+                showToast('Belum ada data order milik Anda untuk diexport!', 'error');
+                return;
+            }
+            const rows = [
+                ['Tgl Order', 'No. Order', 'Nama Sales', 'Nama Toko', 'ID Produk', 'Nama Produk', 'Isi / Kemasan', 'Satuan', 'Harga (Rp)', 'Qty Order', 'Nilai Order', 'PPN']
+            ];
+            salesHistory.forEach(h => {
+                const items = h.items && h.items.length ? h.items : [{
+                    productId: h.productId || '',
+                    name: h.productName || '-',
+                    packaging: h.packaging || '-',
+                    unit: h.unit || '-',
+                    price: h.price || 0,
+                    qty: h.totalQty || 0,
+                    total: h.totalValue || 0
+                }];
+                items.forEach(item => {
+                    const orderValue = Number(item.total) || 0;
+                    const ppn = h.ppn !== undefined && !h.items?.length ? h.ppn : Math.round(orderValue * 0.11);
+                    rows.push([
+                        `"${formatDateDisplay(h.date)}"`,
+                        `"${h.orderNo}"`,
+                        `"${h.salesName}"`,
+                        `"${h.storeName}"`,
+                        `"${item.productId || ''}"`,
+                        `"${item.name}"`,
+                        `"${item.packaging || '-'}"`,
+                        `"${item.unit || '-'}"`,
+                        item.price || 0,
+                        item.qty || 0,
+                        orderValue,
+                        ppn
+                    ]);
+                });
+            });
+            const csvContent = 'data:text/csv;charset=utf-8,' + rows.map(e => e.join(',')).join('\n');
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement('a');
+            link.setAttribute('href', encodedUri);
+            link.setAttribute('download', `History_Order_${state.currentUser || 'Sales'}_${getTodayISO()}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            showToast('File CSV History Order berhasil diunduh!');
+        }
+
+        // ==========================================
+        // FETCH & SYNC CSV GOOGLE SHEETS
+        // ==========================================
+        function fetchCSV(url) {
+            const separator = url.includes('?') ? '&' : '?';
+            const freshUrl = `${url}${separator}_t=${Date.now()}`;
+            return new Promise((resolve, reject) => {
+                Papa.parse(freshUrl, {
+                    download: true,
+                    header: true,
+                    skipEmptyLines: true,
+                    complete: (results) => resolve(results.data),
+                    error: (err) => reject(err)
+                });
+            });
+        }
+
+        function setRefreshIndicator(hasUpdate) {
+            state.hasMasterUpdate = hasUpdate;
+            const dot = document.getElementById('refresh-status-dot');
+            const btn = document.getElementById('btn-refresh-csv');
+            if (!dot || !btn) return;
+            if (hasUpdate) {
+                dot.className = 'w-3 h-3 rounded-full bg-red-500 border-2 border-white animate-ping';
+                btn.title = 'Ada pembaruan data master di CSV! Klik untuk update.';
+                btn.classList.add('ring-2', 'ring-red-400');
+            } else {
+                dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 border border-white shadow-sm';
+                btn.title = 'Data Master sudah paling baru (Hijau)';
+                btn.classList.remove('ring-2', 'ring-red-400');
+            }
+        }
+
+        function parseSalesData(rawSales) {
+            const parsed = rawSales.map(row => {
+                const cols = Object.values(row);
+                const username = getColValue(row, ['username', 'user name', 'nama sales', 'sales', 'nama']) || String(cols[0] || '').trim();
+                const password = getColValue(row, ['password', 'pass', 'sandi', 'pin']) || String(cols[1] || '').trim();
+                const role = getColValue(row, ['role', 'level', 'jabatan', 'akses']) || String(cols[2] || '').trim();
+                return {
+                    username,
+                    password,
+                    role: isAdminUser(username, role) ? 'admin' : 'sales'
+                };
+            }).filter(s => s.username);
+
+            // Pastikan akun admin tersedia sebagai akses pengelolaan Master Data jika belum ada di CSV
+            if (!parsed.some(s => isAdminUser(s.username, s.role))) {
+                parsed.push({ username: 'admin', password: '123', role: 'admin' });
+            }
+            return parsed.length > 0 ? parsed : [
+                { username: 'sales1', password: '123', role: 'sales' },
+                { username: 'admin', password: '123', role: 'admin' }
+            ];
+        }
+
+        function parseProductsData(rawProducts) {
+            return rawProducts.map((row, index) => {
+                const cols = Object.values(row);
+                return {
+                    id: getColValue(row, ['id_produk', 'id produk', 'kode produk', 'id']) || `PRD-${String(index + 1).padStart(3, '0')}`,
+                    name: getColValue(row, ['nama produk', 'produk', 'nama barang', 'item']) || String(cols[0] || '').trim(),
+                    packaging: getColValue(row, ['isi / kemasan', 'isi/kemasan', 'kemasan', 'isi']) || String(cols[1] || '-').trim(),
+                    unit: getColValue(row, ['satuan', 'unit']) || String(cols[2] || 'Pcs').trim(),
+                    price: parseNumber(getColValue(row, ['harga (rp)', 'harga', 'price']) || cols[3])
+                };
+            }).filter(p => p.name);
+        }
+
+        function parseStoresData(rawStores) {
+            return rawStores.map(row => {
+                const cols = Object.values(row);
+                return {
+                    name: getColValue(row, ['nama toko', 'toko', 'outlet', 'customer']) || String(cols[0] || '').trim(),
+                    address: getColValue(row, ['alamat', 'keterangan', 'wilayah', 'area']) || String(cols[1] || '').trim()
+                };
+            }).filter(s => s.name);
+        }
+
+        function loadMasterFromLocalStorageFast() {
+            try {
+                const cachedSales = JSON.parse(localStorage.getItem('canvas_sales') || 'null');
+                const cachedProducts = JSON.parse(localStorage.getItem('canvas_products') || 'null');
+                const cachedStores = JSON.parse(localStorage.getItem('canvas_stores') || 'null');
+                const cachedPending = JSON.parse(localStorage.getItem('canvas_pending_orders') || '[]');
+                state.pendingOrders = Array.isArray(cachedPending) ? cachedPending : [];
+
+                if (Array.isArray(cachedSales) && cachedSales.length > 0 &&
+                    Array.isArray(cachedProducts) && cachedProducts.length > 0 &&
+                    Array.isArray(cachedStores) && cachedStores.length > 0) {
+                    state.salesList = cachedSales;
+                    state.productsList = cachedProducts;
+                    state.storesList = cachedStores;
+                    return true;
+                }
+            } catch (err) {
+                console.warn('Gagal membaca cache localStorage:', err);
+            }
+            return false;
+        }
+
+        async function checkBackgroundMasterUpdates() {
+            try {
+                const [rawSales, rawProducts, rawStores] = await Promise.all([
+                    fetchCSV(CSV_URLS.sales).catch(() => null),
+                    fetchCSV(CSV_URLS.products).catch(() => null),
+                    fetchCSV(CSV_URLS.stores).catch(() => null)
+                ]);
+                if (!rawSales || !rawProducts || !rawStores) return;
+
+                const latestSales = parseSalesData(rawSales);
+                const latestProducts = parseProductsData(rawProducts);
+                const latestStores = parseStoresData(rawStores);
+
+                const isChanged =
+                    JSON.stringify(latestSales) !== JSON.stringify(state.salesList) ||
+                    JSON.stringify(latestProducts) !== JSON.stringify(state.productsList) ||
+                    JSON.stringify(latestStores) !== JSON.stringify(state.storesList);
+
+                setRefreshIndicator(isChanged);
+            } catch (err) {
+                console.warn('Gagal cek pembaruan latar belakang:', err);
+            }
+        }
+
+        // Sinkronisasi Resume History (gid=56316149) & Detail Order (gid=852453170)
+        async function fetchHistoryDirectFromCSV(showNotification = false) {
+            const icon = document.getElementById('history-sync-icon');
+            if (icon) icon.classList.add('fa-spin');
+            try {
+                const [rawHistory, rawDetails] = await Promise.all([
+                    fetchCSV(CSV_URLS.history).catch(() => []),
+                    fetchCSV(CSV_URLS.orderDetail).catch(() => [])
+                ]);
+
+                // 1. Parse Detail Order (gid=852453170) dan kelompokkan per No. Order
+                // Jika ada edit order (baris lebih baru dengan No. Order sama), gunakan versi terbaru
+                const detailsByOrderNo = {};
+                const detailLatestBatch = {};
+
+                rawDetails.forEach((row, rowIdx) => {
+                    const orderDate = getColValue(row, ['tgl order', 'tanggal order', 'tanggal', 'date']);
+                    const orderNo = getColValue(row, ['no. order', 'no order', 'nomor order', 'order no']);
+                    const salesName = getColValue(row, ['nama sales', 'sales', 'salesman']);
+                    const storeName = getColValue(row, ['nama toko', 'toko', 'outlet']);
+                    const productId = getColValue(row, ['id produk', 'id_produk', 'kode produk', 'id']);
+                    const productName = getColValue(row, ['nama produk', 'produk', 'item']);
+                    const packaging = getColValue(row, ['isi / kemasan', 'isi/kemasan', 'kemasan']) || '-';
+                    const unit = getColValue(row, ['satuan', 'unit']) || '-';
+                    const priceVal = parseNumber(getColValue(row, ['harga (rp)', 'harga', 'price']));
+                    const qtyVal = parseNumber(getColValue(row, ['qty order', 'qty']));
+                    const orderValRaw = getColValue(row, ['nilai order', 'nalai order', 'total order']);
+                    const orderVal = orderValRaw ? parseNumber(orderValRaw) : (priceVal * qtyVal);
+                    const ppnVal = parseNumber(getColValue(row, ['ppn', 'pajak']));
+
+                    if (!orderNo || !productName || productName === '-') return;
+
+                    if (!detailsByOrderNo[orderNo]) detailsByOrderNo[orderNo] = [];
+                    detailsByOrderNo[orderNo].push({
+                        productId: productId || '',
+                        name: productName,
+                        packaging,
+                        unit,
+                        price: priceVal,
+                        qty: qtyVal,
+                        total: orderVal,
+                        ppn: ppnVal,
+                        _rowIdx: rowIdx,
+                        _date: orderDate || getTodayISO(),
+                        _salesName: salesName || '-',
+                        _storeName: storeName || '-'
+                    });
+                    detailLatestBatch[orderNo] = rowIdx;
+                });
+
+                // 2. Parse Resume History Order (gid=56316149)
+                // Jika ada No. Order yang sama (hasil edit), timpa dengan baris terbaru (paling bawah di sheet)
+                const historyMap = new Map();
+                rawHistory.forEach((row, rowIdx) => {
+                    const orderDate = getColValue(row, ['tgl order', 'tanggal order', 'tanggal', 'date']);
+                    const orderNo = getColValue(row, ['no. order', 'no order', 'nomor order', 'order no']);
+                    const salesName = getColValue(row, ['nama sales', 'sales', 'salesman']);
+                    const storeName = getColValue(row, ['nama toko', 'toko', 'outlet']);
+                    const qtyVal = parseNumber(getColValue(row, ['grand total qty', 'qty order', 'qty']));
+                    const orderVal = parseNumber(getColValue(row, ['grand total order', 'grand total order value', 'nilai order', 'nalai order', 'total order']));
+                    const ppnVal = parseNumber(getColValue(row, ['ppn', 'pajak']));
+                    const statusVal = getColValue(row, ['status', 'keterangan']) || 'Terkirim';
+
+                    if (!orderNo || !storeName) return;
+                    const linkedItems = detailsByOrderNo[orderNo] || [];
+                    const calcQty = linkedItems.length > 0 ? linkedItems.reduce((s, i) => s + i.qty, 0) : qtyVal;
+                    const calcVal = linkedItems.length > 0 ? linkedItems.reduce((s, i) => s + i.total, 0) : orderVal;
+                    const calcPpn = linkedItems.length > 0 ? linkedItems.reduce((s, i) => s + (i.ppn || Math.round(i.total * 0.11)), 0) : ppnVal;
+
+                    historyMap.set(orderNo, {
+                        date: orderDate || getTodayISO(),
+                        orderNo,
+                        salesName: salesName || '-',
+                        storeName,
+                        totalQty: calcQty,
+                        totalValue: calcVal,
+                        ppn: calcPpn,
+                        status: statusVal,
+                        synced: true,
+                        items: linkedItems,
+                        _rowOrder: rowIdx + 1
+                    });
+                });
+
+                // Tambahkan order yang ada di Detail Order namun belum tercatat di Resume History
+                Object.keys(detailsByOrderNo).forEach((ordNo, idx) => {
+                    if (!historyMap.has(ordNo)) {
+                        const items = detailsByOrderNo[ordNo];
+                        const latestItem = items[items.length - 1];
+                        historyMap.set(ordNo, {
+                            date: latestItem?._date || getTodayISO(),
+                            orderNo: ordNo,
+                            salesName: latestItem?._salesName || '-',
+                            storeName: latestItem?._storeName || '-',
+                            totalQty: items.reduce((s, i) => s + i.qty, 0),
+                            totalValue: items.reduce((s, i) => s + i.total, 0),
+                            ppn: items.reduce((s, i) => s + (i.ppn || Math.round(i.total * 0.11)), 0),
+                            status: 'Terkirim',
+                            synced: true,
+                            items,
+                            _rowOrder: rawHistory.length + idx + 1
+                        });
+                    }
+                });
+
+                state.remoteHistoryList = Array.from(historyMap.values());
+                rebuildCombinedHistory();
+                renderHistoryTable();
+                if (showNotification) showToast('Resume History & Detail Order dimuat dari CSV!');
+            } catch (err) {
+                console.error('Gagal mengambil CSV history/detail:', err);
+                rebuildCombinedHistory();
+                renderHistoryTable();
+                if (showNotification) showToast('Gagal memuat CSV, menampilkan antrean lokal.', 'error');
+            } finally {
+                if (icon) icon.classList.remove('fa-spin');
+            }
+        }
+
+        function rebuildCombinedHistory() {
+            const pendingNos = new Set(state.pendingOrders.map(p => p.orderNo));
+            const filteredRemote = state.remoteHistoryList.filter(r => !pendingNos.has(r.orderNo));
+            state.historyList = [...state.pendingOrders, ...filteredRemote];
+        }
+
+        async function syncAllData(manual = false) {
+            const syncIcon = document.getElementById('sync-icon');
+            if (syncIcon) syncIcon.classList.add('fa-spin');
+            try {
+                const hasCache = loadMasterFromLocalStorageFast();
+                if (hasCache && !manual) {
+                    renderQuickLoginList();
+                    refreshAllUI();
+                    const statusEl = document.getElementById('csv-loading-status');
+                    if (statusEl) {
+                        statusEl.className = 'mb-4 p-3 rounded-xl bg-emerald-50 text-emerald-700 text-xs flex items-center gap-2';
+                        statusEl.innerHTML = `<i class="fas fa-bolt"></i><span>Dimuat instan dari memori lokal (${state.productsList.length} Produk, ${state.storesList.length} Toko)</span>`;
+                    }
+                    checkBackgroundMasterUpdates();
+                    fetchHistoryDirectFromCSV(false);
+                    return;
+                }
+                const [rawSales, rawProducts, rawStores] = await Promise.all([
+                    fetchCSV(CSV_URLS.sales).catch(() => []),
+                    fetchCSV(CSV_URLS.products).catch(() => []),
+                    fetchCSV(CSV_URLS.stores).catch(() => [])
+                ]);
+                state.salesList = parseSalesData(rawSales);
+                state.productsList = parseProductsData(rawProducts);
+                state.storesList = parseStoresData(rawStores);
+                localStorage.setItem('canvas_sales', JSON.stringify(state.salesList));
+                localStorage.setItem('canvas_products', JSON.stringify(state.productsList));
+                localStorage.setItem('canvas_stores', JSON.stringify(state.storesList));
+                setRefreshIndicator(false);
+                renderQuickLoginList();
+                await fetchHistoryDirectFromCSV(false);
+                refreshAllUI();
+                const statusEl = document.getElementById('csv-loading-status');
+                if (statusEl) {
+                    statusEl.className = 'mb-4 p-3 rounded-xl bg-emerald-50 text-emerald-700 text-xs flex items-center gap-2';
+                    statusEl.innerHTML = `<i class="fas fa-check-circle"></i><span>Data tersinkronisasi! (${state.salesList.length} Sales, ${state.productsList.length} Produk, ${state.storesList.length} Toko)</span>`;
+                }
+                if (manual) showToast('Master data berhasil diperbarui dari CSV (Status Hijau)!');
+            } catch (err) {
+                console.error(err);
+                showToast('Gagal menyinkronkan CSV, menggunakan data lokal.', 'error');
+            } finally {
+                if (syncIcon) syncIcon.classList.remove('fa-spin');
+            }
+        }
+
+        function resetLocalOverrides() {
+            showConfirm('Reset Data ke CSV?', 'Master Produk, Toko, dan Sales akan dimuat ulang dari Google Sheets CSV.', () => {
+                localStorage.removeItem('canvas_sales');
+                localStorage.removeItem('canvas_products');
+                localStorage.removeItem('canvas_stores');
+                syncAllData(true);
+            });
+        }
+
+        // ==========================================
+        // AUTENTIKASI LOGIN SALES
+        // ==========================================
+        function renderQuickLoginList() {
+            const container = document.getElementById('quick-login-list');
+            container.innerHTML = state.salesList.map(s => `
+                <button type="button" onclick="fillLogin('${s.username}', '${s.password}')"
+                    class="px-2.5 py-1 bg-gray-100 hover:bg-blue-100 text-gray-700 hover:text-blue-700 rounded-lg text-xs font-medium transition">
+                    ${s.username}
+                </button>
+            `).join('');
+        }
+
+        function fillLogin(u, p) {
+            document.getElementById('login-username').value = u;
+            document.getElementById('login-password').value = p;
+        }
+
+        document.getElementById('login-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const u = document.getElementById('login-username').value.trim();
+            const p = document.getElementById('login-password').value.trim();
+            const matched = state.salesList.find(
+                s => s.username.toLowerCase() === u.toLowerCase() && String(s.password) === p
+            );
+            if (matched) {
+                state.currentUser = matched.username;
+                state.currentRole = isAdminUser(matched.username, matched.role) ? 'admin' : 'sales';
+                localStorage.setItem('canvas_logged_user', matched.username);
+                localStorage.setItem('canvas_logged_role', state.currentRole);
+                enterMainApp();
+                showToast(`Selamat datang, ${matched.username}!`);
+            } else {
+                showToast('Username atau Password salah!', 'error');
+            }
+        });
+
+        function applyRolePermissions() {
+            const adminAccess = isAdminUser(state.currentUser, state.currentRole);
+            const deskMasterBtn = document.getElementById('nav-desk-master');
+            const mobMasterBtn = document.getElementById('nav-mob-master');
+            const masterSection = document.getElementById('tab-master');
+
+            if (adminAccess) {
+                if (deskMasterBtn) deskMasterBtn.classList.remove('hidden');
+                if (mobMasterBtn) {
+                    mobMasterBtn.classList.remove('hidden');
+                    mobMasterBtn.classList.add('flex');
+                }
+            } else {
+                if (deskMasterBtn) deskMasterBtn.classList.add('hidden');
+                if (mobMasterBtn) {
+                    mobMasterBtn.classList.add('hidden');
+                    mobMasterBtn.classList.remove('flex');
+                }
+                if (masterSection) masterSection.classList.add('hidden');
+            }
+        }
+
+        function enterMainApp() {
+            document.getElementById('login-screen').classList.add('hidden');
+            document.getElementById('main-app').classList.remove('hidden');
+            document.getElementById('header-sales-name').textContent = state.currentUser;
+            const salesBadge = document.getElementById('history-active-sales-badge');
+            if (salesBadge) salesBadge.textContent = state.currentUser;
+            const scoreLabel = document.getElementById('score-sales-label');
+            if (scoreLabel) scoreLabel.textContent = state.currentUser;
+            applyRolePermissions();
+            updateSheetStatusBadge();
+            refreshAllUI();
+            resetOrderForm();
+        }
+
+        function logout() {
+            showConfirm('Keluar Aplikasi?', 'Anda akan kembali ke halaman login.', () => {
+                state.currentUser = null;
+                state.currentRole = 'sales';
+                localStorage.removeItem('canvas_logged_user');
+                localStorage.removeItem('canvas_logged_role');
+                document.getElementById('main-app').classList.add('hidden');
+                document.getElementById('login-screen').classList.remove('hidden');
+            });
+        }
+
+        // ==========================================
+        // NAVIGASI TAB
+        // ==========================================
+        function switchTab(tabName) {
+            if (tabName === 'master' && !isAdminUser(state.currentUser, state.currentRole)) {
+                showToast('Modul Master Data hanya dapat diakses oleh Admin!', 'error');
+                return;
+            }
+            ['order', 'history', 'master'].forEach(t => {
+                document.getElementById(`tab-${t}`).classList.add('hidden');
+                const deskBtn = document.getElementById(`nav-desk-${t}`);
+                if (deskBtn) deskBtn.classList.add('text-blue-100', 'hover:bg-white/10');
+                if (deskBtn) deskBtn.classList.remove('bg-white', 'text-blue-700', 'shadow-sm');
+                const mobBtn = document.getElementById(`nav-mob-${t}`);
+                if (mobBtn) mobBtn.classList.add('text-gray-500', 'font-medium');
+                if (mobBtn) mobBtn.classList.remove('text-blue-600', 'font-semibold');
+            });
+            document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+            const activeDesk = document.getElementById(`nav-desk-${tabName}`);
+            if (activeDesk) {
+                activeDesk.classList.remove('text-blue-100', 'hover:bg-white/10');
+                activeDesk.classList.add('bg-white', 'text-blue-700', 'shadow-sm');
+            }
+            const activeMob = document.getElementById(`nav-mob-${tabName}`);
+            if (activeMob) {
+                activeMob.classList.remove('text-gray-500', 'font-medium');
+                activeMob.classList.add('text-blue-600', 'font-semibold');
+            }
+            if (tabName === 'history') fetchHistoryDirectFromCSV(false);
+        }
+
+        function refreshAllUI() {
+            const countEl = document.getElementById('product-match-count');
+            if (countEl) countEl.textContent = state.productsList.length;
+            renderHistoryTable();
+            renderMasterProducts();
+            renderMasterStores();
+            renderMasterSales();
+            document.getElementById('count-products').textContent = state.productsList.length;
+            document.getElementById('count-stores').textContent = state.storesList.length;
+            document.getElementById('count-sales').textContent = state.salesList.length;
+        }
+
+        // ==========================================
+        // COMBOBOX AUTO-SUGGEST + CLEAR (TOKO & PRODUK)
+        // ==========================================
+        function openStoreSuggestions() {
+            renderStoreSuggestions(document.getElementById('order-store-input').value);
+            document.getElementById('store-suggestions').classList.remove('hidden');
+        }
+
+        function onStoreInput() {
+            const input = document.getElementById('order-store-input');
+            const clearBtn = document.getElementById('btn-clear-store');
+            const val = input.value;
+            clearBtn.classList.toggle('hidden', val.length === 0);
+            document.getElementById('order-store').value = val.trim();
+            renderStoreSuggestions(val);
+            document.getElementById('store-suggestions').classList.remove('hidden');
+        }
+
+        function renderStoreSuggestions(query = '') {
+            const q = query.trim().toLowerCase();
+            const box = document.getElementById('store-suggestions');
+            const matches = state.storesList.filter(s =>
+                s.name.toLowerCase().includes(q) || (s.address && s.address.toLowerCase().includes(q))
+            ).slice(0, 25);
+
+            if (matches.length === 0) {
+                box.innerHTML = `<div class="px-3.5 py-2.5 text-xs text-gray-400">Toko tidak ditemukan (tetap bisa pakai teks manual)</div>`;
+                return;
+            }
+            box.innerHTML = matches.map(s => `
+                <button type="button" onclick="selectStoreSuggestion('${s.name.replace(/'/g, "\\'")}')"
+                    class="w-full text-left px-3.5 py-2.5 hover:bg-blue-50 transition flex flex-col">
+                    <span class="text-sm font-semibold text-gray-900">${s.name}</span>
+                    ${s.address ? `<span class="text-[11px] text-gray-500">${s.address}</span>` : ''}
+                </button>
+            `).join('');
+        }
+
+        function selectStoreSuggestion(name) {
+            document.getElementById('order-store-input').value = name;
+            document.getElementById('order-store').value = name;
+            document.getElementById('btn-clear-store').classList.remove('hidden');
+            document.getElementById('store-suggestions').classList.add('hidden');
+        }
+
+        function clearStoreSelection() {
+            document.getElementById('order-store-input').value = '';
+            document.getElementById('order-store').value = '';
+            document.getElementById('btn-clear-store').classList.add('hidden');
+            renderStoreSuggestions('');
+            document.getElementById('store-suggestions').classList.remove('hidden');
+        }
+
+        function openProductSuggestions() {
+            renderProductSuggestions(document.getElementById('product-combobox-input').value);
+            document.getElementById('product-suggestions').classList.remove('hidden');
+        }
+
+        function onProductInput() {
+            const input = document.getElementById('product-combobox-input');
+            const clearBtn = document.getElementById('btn-clear-prod-search');
+            const val = input.value;
+            clearBtn.classList.toggle('hidden', val.length === 0);
+            document.getElementById('select-product-index').value = '';
+            document.getElementById('preview-price').value = 'Rp 0';
+            document.getElementById('preview-packaging').classList.add('hidden');
+            renderProductSuggestions(val);
+            document.getElementById('product-suggestions').classList.remove('hidden');
+        }
+
+        function renderProductSuggestions(query = '') {
+            const q = query.trim().toLowerCase();
+            const box = document.getElementById('product-suggestions');
+            const matches = state.productsList
+                .map((p, idx) => ({ ...p, idx }))
+                .filter(p =>
+                    p.name.toLowerCase().includes(q) ||
+                    (p.id && p.id.toLowerCase().includes(q)) ||
+                    (p.packaging && p.packaging.toLowerCase().includes(q))
+                );
+
+            document.getElementById('product-match-count').textContent = matches.length;
+
+            if (matches.length === 0) {
+                box.innerHTML = `<div class="px-3.5 py-2.5 text-xs text-gray-400">Produk tidak ditemukan</div>`;
+                return;
+            }
+            box.innerHTML = matches.slice(0, 30).map(p => `
+                <button type="button" onclick="selectProductSuggestion(${p.idx})"
+                    class="w-full text-left px-3.5 py-2.5 hover:bg-blue-50 transition flex items-center justify-between gap-2">
+                    <div>
+                        <p class="text-sm font-semibold text-gray-900">${p.name}</p>
+                        <p class="text-[11px] text-gray-500">${p.id} • ${p.packaging} • ${p.unit}</p>
+                    </div>
+                    <span class="text-xs font-bold text-blue-700 whitespace-nowrap">${formatRupiah(p.price)}</span>
+                </button>
+            `).join('');
+        }
+
+        function selectProductSuggestion(idx) {
+            const prod = state.productsList[idx];
+            if (!prod) return;
+            document.getElementById('select-product-index').value = idx;
+            document.getElementById('product-combobox-input').value = `${prod.name} (${prod.unit})`;
+            document.getElementById('btn-clear-prod-search').classList.remove('hidden');
+            document.getElementById('product-suggestions').classList.add('hidden');
+            document.getElementById('preview-price').value = formatRupiah(prod.price);
+            const packBox = document.getElementById('preview-packaging');
+            packBox.textContent = `ID: ${prod.id} | Kemasan: ${prod.packaging} | Satuan: ${prod.unit}`;
+            packBox.classList.remove('hidden');
+        }
+
+        function clearProductSelection() {
+            document.getElementById('product-combobox-input').value = '';
+            document.getElementById('select-product-index').value = '';
+            document.getElementById('btn-clear-prod-search').classList.add('hidden');
+            document.getElementById('preview-price').value = 'Rp 0';
+            document.getElementById('preview-packaging').classList.add('hidden');
+            renderProductSuggestions('');
+            document.getElementById('product-suggestions').classList.remove('hidden');
+        }
+
+        document.addEventListener('click', (e) => {
+            const storeWrap = document.getElementById('store-combobox-wrapper');
+            if (storeWrap && !storeWrap.contains(e.target)) {
+                document.getElementById('store-suggestions').classList.add('hidden');
+            }
+            const prodWrap = document.getElementById('product-combobox-wrapper');
+            if (prodWrap && !prodWrap.contains(e.target)) {
+                document.getElementById('product-suggestions').classList.add('hidden');
+            }
+        });
+
+        // ==========================================
+        // LOGIKA FORM ORDER
+        // ==========================================
+        function generateOrderNumber() {
+            const now = new Date();
+            const ymd = now.getFullYear().toString().slice(-2) +
+                String(now.getMonth() + 1).padStart(2, '0') +
+                String(now.getDate()).padStart(2, '0');
+            const rand = Math.floor(100 + Math.random() * 900);
+            return `ORD-${ymd}-${rand}`;
+        }
+
+        function addOrderItem() {
+            const prodIdx = document.getElementById('select-product-index').value;
+            const qty = parseInt(document.getElementById('input-qty').value) || 0;
+
+            if (prodIdx === '') {
+                showToast('Pilih produk dari daftar auto-suggest terlebih dahulu!', 'error');
+                return;
+            }
+            if (qty <= 0) {
+                showToast('Jumlah Qty minimal 1!', 'error');
+                return;
+            }
+            const prod = state.productsList[prodIdx];
+            if (!prod) {
+                showToast('Data produk tidak ditemukan!', 'error');
+                return;
+            }
+            const foundItemIdx = state.currentOrder.items.findIndex(i => i.name === prod.name);
+            if (foundItemIdx > -1) {
+                state.currentOrder.items[foundItemIdx].qty += qty;
+                state.currentOrder.items[foundItemIdx].total = state.currentOrder.items[foundItemIdx].qty * prod.price;
+            } else {
+                state.currentOrder.items.push({
+                    productId: prod.id || '',
+                    name: prod.name,
+                    packaging: prod.packaging,
+                    unit: prod.unit,
+                    price: prod.price,
+                    qty: qty,
+                    total: qty * prod.price
+                });
+            }
+
+            document.getElementById('input-qty').value = 1;
+            document.getElementById('product-combobox-input').value = '';
+            document.getElementById('select-product-index').value = '';
+            document.getElementById('btn-clear-prod-search').classList.add('hidden');
+            document.getElementById('product-suggestions').classList.add('hidden');
+            document.getElementById('preview-price').value = 'Rp 0';
+            document.getElementById('preview-packaging').classList.add('hidden');
+            renderOrderItemsTable();
+            showToast(`${prod.name} ditambahkan`);
+        }
+
+        function updateItemQty(index, newQty) {
+            const q = parseInt(newQty) || 0;
+            if (q <= 0) {
+                removeOrderItem(index);
+                return;
+            }
+            state.currentOrder.items[index].qty = q;
+            state.currentOrder.items[index].total = q * state.currentOrder.items[index].price;
+            renderOrderItemsTable();
+        }
+
+        function removeOrderItem(index) {
+            state.currentOrder.items.splice(index, 1);
+            renderOrderItemsTable();
+        }
+
+        function renderOrderItemsTable() {
+            const tbody = document.getElementById('order-items-tbody');
+            const items = state.currentOrder.items;
+            if (items.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" class="py-8 text-center text-gray-400 text-sm">Belum ada item yang ditambahkan</td></tr>';
+                document.getElementById('grand-total-qty').textContent = '0';
+                document.getElementById('grand-total-order').textContent = 'Rp 0';
+                return;
+            }
+            let grandQty = 0;
+            let grandTotal = 0;
+            tbody.innerHTML = items.map((item, idx) => {
+                grandQty += item.qty;
+                grandTotal += item.total;
+                return `
+                    <tr class="hover:bg-gray-50">
+                        <td class="py-2.5 px-3 font-medium text-gray-900">${item.name}</td>
+                        <td class="py-2.5 px-3 text-gray-600">${item.packaging}</td>
+                        <td class="py-2.5 px-3 text-gray-600">${item.unit}</td>
+                        <td class="py-2.5 px-3 text-right">${formatRupiah(item.price)}</td>
+                        <td class="py-2.5 px-3 text-center">
+                            <input type="number" min="1" value="${item.qty}" onchange="updateItemQty(${idx}, this.value)"
+                                class="w-16 px-2 py-1 border border-gray-300 rounded-lg text-center font-bold text-sm">
+                        </td>
+                        <td class="py-2.5 px-3 text-right font-semibold text-gray-900">${formatRupiah(item.total)}</td>
+                        <td class="py-2.5 px-3 text-center">
+                            <button onclick="removeOrderItem(${idx})" class="text-red-500 hover:text-red-700 p-1.5 rounded-lg hover:bg-red-50">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+            document.getElementById('grand-total-qty').textContent = grandQty.toLocaleString('id-ID');
+            document.getElementById('grand-total-order').textContent = formatRupiah(grandTotal);
+        }
+
+        function resetOrderForm() {
+            const today = getTodayISO();
+            state.currentOrder = {
+                orderNo: generateOrderNumber(),
+                storeName: '',
+                salesName: state.currentUser || '',
+                date: today,
+                items: [],
+                isEditing: false
+            };
+            document.getElementById('order-date').value = today;
+            document.getElementById('order-number').value = state.currentOrder.orderNo;
+            document.getElementById('order-sales').value = state.currentOrder.salesName;
+            document.getElementById('order-store').value = '';
+            document.getElementById('order-store-input').value = '';
+            document.getElementById('btn-clear-store').classList.add('hidden');
+            document.getElementById('order-form-title').textContent = 'Buat Orderan Baru';
+            document.getElementById('edit-badge').classList.add('hidden');
+            document.getElementById('product-combobox-input').value = '';
+            document.getElementById('select-product-index').value = '';
+            document.getElementById('btn-clear-prod-search').classList.add('hidden');
+            document.getElementById('preview-price').value = 'Rp 0';
+            document.getElementById('preview-packaging').classList.add('hidden');
+            renderOrderItemsTable();
+        }
+
+        async function saveOrder() {
+            const storeName = (document.getElementById('order-store-input').value || document.getElementById('order-store').value || '').trim();
+            const orderDate = document.getElementById('order-date').value || getTodayISO();
+            if (!storeName) {
+                showToast('Pilih atau ketik Nama Toko terlebih dahulu!', 'error');
+                return;
+            }
+            if (state.currentOrder.items.length === 0) {
+                showToast('Tambahkan minimal 1 produk ke orderan!', 'error');
+                return;
+            }
+
+            const btnSave = document.getElementById('btn-save-order');
+            btnSave.disabled = true;
+            btnSave.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Menyimpan...';
+
+            const totalQty = state.currentOrder.items.reduce((acc, i) => acc + i.qty, 0);
+            const totalValue = state.currentOrder.items.reduce((acc, i) => acc + i.total, 0);
+            const totalPpn = state.currentOrder.items.reduce((acc, i) => acc + Math.round(i.total * 0.11), 0);
+            const nowTs = Date.now();
+
+            const orderRecord = {
+                orderNo: document.getElementById('order-number').value,
+                storeName: storeName,
+                salesName: state.currentUser,
+                totalQty: totalQty,
+                totalValue: totalValue,
+                ppn: totalPpn,
+                date: orderDate,
+                synced: false,
+                updatedAt: nowTs,
+                items: JSON.parse(JSON.stringify(state.currentOrder.items))
+            };
+
+            const existingPendingIdx = state.pendingOrders.findIndex(p => p.orderNo === orderRecord.orderNo);
+            if (existingPendingIdx > -1) state.pendingOrders[existingPendingIdx] = orderRecord;
+            else state.pendingOrders.unshift(orderRecord);
+            localStorage.setItem('canvas_pending_orders', JSON.stringify(state.pendingOrders));
+
+            let sentSuccess = false;
+            if (state.appsScriptUrl) {
+                sentSuccess = await sendOrderToGoogleSheet(orderRecord);
+            }
+
+            if (sentSuccess) {
+                state.pendingOrders = state.pendingOrders.filter(p => p.orderNo !== orderRecord.orderNo);
+                localStorage.setItem('canvas_pending_orders', JSON.stringify(state.pendingOrders));
+                state.remoteHistoryList = state.remoteHistoryList.filter(r => r.orderNo !== orderRecord.orderNo);
+                state.remoteHistoryList.unshift({ ...orderRecord, synced: true, updatedAt: nowTs });
+            }
+
+            rebuildCombinedHistory();
+            btnSave.disabled = false;
+            btnSave.innerHTML = '<i class="fas fa-paper-plane"></i> Simpan & Kirim Order';
+
+            if (sentSuccess) {
+                showToast('Order terkirim ke Spreadsheet & antrean lokal otomatis dibersihkan!');
+            } else if (state.appsScriptUrl) {
+                showToast('Gagal kirim ke Sheet. Order tersimpan aman di antrean lokal.', 'error');
+            } else {
+                showToast('Order disimpan di antrean lokal.', 'info');
+            }
+
+            renderHistoryTable();
+            resetOrderForm();
+            switchTab('history');
+        }
+
+        // ==========================================
+        // HISTORY ORDER, SCORE CARD & EDIT
+        // ==========================================
+        function clearHistorySearch() {
+            document.getElementById('history-search').value = '';
+            renderHistoryTable();
+        }
+
+        function clearHistoryDateFilter() {
+            document.getElementById('history-start-date').value = '';
+            document.getElementById('history-end-date').value = '';
+            renderHistoryTable();
+        }
+
+        function renderHistoryTable() {
+            const keyword = (document.getElementById('history-search').value || '').toLowerCase();
+            const startDate = document.getElementById('history-start-date')?.value || '';
+            const endDate = document.getElementById('history-end-date')?.value || '';
+
+            // Hanya ambil history milik sales yang login & urutkan update terakhir di paling atas
+            const salesHistory = getSalesFilteredAndSortedHistory();
+
+            const filtered = salesHistory.filter(h => {
+                const matchKeyword =
+                    h.orderNo.toLowerCase().includes(keyword) ||
+                    h.storeName.toLowerCase().includes(keyword) ||
+                    (h.salesName && h.salesName.toLowerCase().includes(keyword)) ||
+                    (h.items && h.items.some(it => it.name.toLowerCase().includes(keyword)));
+                const rowISO = normalizeDateToISO(h.date);
+                let matchDate = true;
+                if (startDate && (!rowISO || rowISO < startDate)) matchDate = false;
+                if (endDate && (!rowISO || rowISO > endDate)) matchDate = false;
+                return matchKeyword && matchDate;
+            });
+
+            let sumQty = 0;
+            let sumValue = 0;
+            filtered.forEach(item => {
+                sumQty += Number(item.totalQty) || 0;
+                sumValue += Number(item.totalValue) || 0;
+            });
+
+            document.getElementById('score-total-orders').textContent = filtered.length.toLocaleString('id-ID');
+            document.getElementById('score-total-qty').textContent = sumQty.toLocaleString('id-ID');
+            document.getElementById('score-total-value').textContent = formatRupiah(sumValue);
+
+            const tbody = document.getElementById('history-tbody');
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="10" class="py-8 text-center text-gray-400">Belum ada data order untuk sales <strong>${state.currentUser || '-'}</strong></td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = filtered.map((h) => {
+                const realIdx = state.historyList.findIndex(x => x.orderNo === h.orderNo);
+                const itemCount = (h.items && h.items.length) ? `${h.items.length} item` : '-';
+                const ppnVal = h.ppn !== undefined ? h.ppn : Math.round((Number(h.totalValue) || 0) * 0.11);
+
+                const statusBadge = h.synced
+                    ? `<span class="px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded-full text-[11px] font-semibold"><i class="fas fa-check mr-1"></i>${h.status || 'Terkirim'}</span>`
+                    : `<button onclick="retrySyncSingleOrder(${realIdx})" title="Klik untuk kirim ke Google Sheets" class="px-2 py-0.5 bg-amber-100 hover:bg-amber-200 text-amber-800 rounded-full text-[11px] font-semibold"><i class="fas fa-cloud-upload-alt mr-1"></i>Lokal</button>`;
+
+                return `
+                    <tr class="hover:bg-blue-50/40 transition">
+                        <td class="py-3 px-3 text-gray-700 text-xs whitespace-nowrap">${formatDateDisplay(h.date)}</td>
+                        <td class="py-3 px-3 whitespace-nowrap">
+                            <button type="button" onclick="openOrderDetailModal(${realIdx})"
+                                class="font-bold text-blue-600 hover:text-blue-800 underline decoration-dotted underline-offset-4 flex items-center gap-1.5">
+                                <span>${h.orderNo}</span>
+                                <i class="fas fa-external-link-alt text-[10px]"></i>
+                            </button>
+                        </td>
+                        <td class="py-3 px-3 text-gray-600 text-xs whitespace-nowrap">${h.salesName || '-'}</td>
+                        <td class="py-3 px-3 font-medium text-gray-900 whitespace-nowrap">${h.storeName}</td>
+                        <td class="py-3 px-3 text-center text-xs text-gray-600 whitespace-nowrap">${itemCount}</td>
+                        <td class="py-3 px-3 text-center font-semibold whitespace-nowrap">${Number(h.totalQty).toLocaleString('id-ID')}</td>
+                        <td class="py-3 px-3 text-right font-bold text-emerald-600 whitespace-nowrap">${formatRupiah(h.totalValue)}</td>
+                        <td class="py-3 px-3 text-right text-gray-700 text-xs whitespace-nowrap">${formatRupiah(ppnVal)}</td>
+                        <td class="py-3 px-3 text-center">${statusBadge}</td>
+                        <td class="py-3 px-3 text-center whitespace-nowrap">
+                            <button onclick="openOrderDetailModal(${realIdx})" title="Lihat Detail Order" class="px-2.5 py-1.5 bg-blue-100 text-blue-700 hover:bg-blue-200 rounded-lg text-xs font-semibold mr-1">
+                                <i class="fas fa-list"></i> Detail
+                            </button>
+                            <button onclick="editHistoryOrder(${realIdx})" title="Edit Order" class="px-2.5 py-1.5 bg-amber-100 text-amber-700 hover:bg-amber-200 rounded-lg text-xs font-semibold mr-1">
+                                <i class="fas fa-edit"></i> Edit
+                            </button>
+                            <button onclick="printHistoryOrder(${realIdx})" title="Cetak PDF" class="px-2.5 py-1.5 bg-indigo-100 text-indigo-700 hover:bg-indigo-200 rounded-lg text-xs font-semibold">
+                                <i class="fas fa-print"></i> PDF
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function openOrderDetailModal(idx) {
+            const order = state.historyList[idx];
+            if (!order) return;
+
+            document.getElementById('detail-modal-order-no').textContent = order.orderNo;
+            document.getElementById('detail-modal-meta').textContent =
+                `Tgl: ${formatDateDisplay(order.date)} • Toko: ${order.storeName} • Sales: ${order.salesName || '-'}`;
+
+            const tbody = document.getElementById('detail-modal-tbody');
+            const items = order.items || [];
+
+            if (items.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="py-6 text-center text-gray-400">Rincian item belum tersedia di CSV Detail Order (gid=852453170) untuk ${order.orderNo}.</td></tr>`;
+            } else {
+                tbody.innerHTML = items.map(it => `
+                    <tr class="hover:bg-gray-50">
+                        <td class="py-2 px-3 text-gray-500 text-xs">${it.productId || '-'}</td>
+                        <td class="py-2 px-3 font-medium text-gray-900">${it.name}</td>
+                        <td class="py-2 px-3 text-gray-600 text-xs">${it.packaging || '-'}</td>
+                        <td class="py-2 px-3 text-gray-600 text-xs">${it.unit || '-'}</td>
+                        <td class="py-2 px-3 text-right">${formatRupiah(it.price)}</td>
+                        <td class="py-2 px-3 text-center font-semibold">${Number(it.qty).toLocaleString('id-ID')}</td>
+                        <td class="py-2 px-3 text-right font-bold text-gray-900">${formatRupiah(it.total)}</td>
+                    </tr>
+                `).join('');
+            }
+
+            document.getElementById('detail-modal-total-qty').textContent = Number(order.totalQty || 0).toLocaleString('id-ID');
+            document.getElementById('detail-modal-total-val').textContent = formatRupiah(order.totalValue || 0);
+
+            document.getElementById('detail-modal-btn-print').onclick = () => {
+                closeModal('modal-order-detail');
+                printHistoryOrder(idx);
+            };
+            document.getElementById('detail-modal-btn-edit').onclick = () => {
+                closeModal('modal-order-detail');
+                editHistoryOrder(idx);
+            };
+
+            openModal('modal-order-detail');
+        }
+
+        async function retrySyncSingleOrder(idx) {
+            if (!state.appsScriptUrl) {
+                openSheetSettingsModal();
+                return;
+            }
+            const order = state.historyList[idx];
+            if (!order) return;
+            showToast('Mengirim ulang ke Google Sheets...', 'info');
+            const ok = await sendOrderToGoogleSheet(order);
+            if (ok) {
+                state.pendingOrders = state.pendingOrders.filter(p => p.orderNo !== order.orderNo);
+                localStorage.setItem('canvas_pending_orders', JSON.stringify(state.pendingOrders));
+                state.remoteHistoryList = state.remoteHistoryList.filter(r => r.orderNo !== order.orderNo);
+                state.remoteHistoryList.unshift({ ...order, synced: true, updatedAt: Date.now() });
+                rebuildCombinedHistory();
+                renderHistoryTable();
+                showToast(`Order ${order.orderNo} terkirim & dihapus dari antrean lokal!`);
+            } else {
+                showToast('Gagal mengirim ke Google Sheets.', 'error');
+            }
+        }
+
+        function editHistoryOrder(idx) {
+            const order = state.historyList[idx];
+            if (!order) return;
+
+            const looksLikeDate = /^\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}$/.test(String(order.productName || ''));
+            const safeProductName = (!order.productName || order.productName === '-' || looksLikeDate)
+                ? 'Item Order'
+                : order.productName;
+
+            const items = (order.items && order.items.length > 0)
+                ? JSON.parse(JSON.stringify(order.items))
+                : [{
+                    productId: order.productId && order.productId !== '-' ? order.productId : '',
+                    name: safeProductName,
+                    packaging: order.packaging || '-',
+                    unit: order.unit || '-',
+                    price: order.price || (order.totalQty ? Math.round((order.totalValue || 0) / order.totalQty) : 0),
+                    qty: order.totalQty || 1,
+                    total: order.totalValue || 0
+                }];
+
+            state.currentOrder = {
+                orderNo: order.orderNo,
+                storeName: order.storeName,
+                salesName: order.salesName || state.currentUser,
+                date: normalizeDateToISO(order.date) || getTodayISO(),
+                items,
+                isEditing: true
+            };
+
+            document.getElementById('order-number').value = state.currentOrder.orderNo;
+            document.getElementById('order-date').value = state.currentOrder.date;
+            document.getElementById('order-sales').value = state.currentOrder.salesName;
+            document.getElementById('order-store').value = state.currentOrder.storeName;
+            document.getElementById('order-store-input').value = state.currentOrder.storeName;
+            document.getElementById('btn-clear-store').classList.toggle('hidden', !state.currentOrder.storeName);
+            document.getElementById('order-form-title').textContent = `Edit Order: ${order.orderNo}`;
+            document.getElementById('edit-badge').classList.remove('hidden');
+
+            renderOrderItemsTable();
+            switchTab('order');
+        }
+
+        // ==========================================
+        // CETAK PDF / NOTA
+        // ==========================================
+        function renderPrintModal(orderData) {
+            document.getElementById('print-order-no').textContent = orderData.orderNo || '-';
+            document.getElementById('print-date').textContent = formatDateDisplay(orderData.date);
+            document.getElementById('print-store-name').textContent = orderData.storeName || '-';
+            document.getElementById('print-sales-name').textContent = orderData.salesName || state.currentUser || '-';
+            document.getElementById('print-sign-sales').textContent = `( ${orderData.salesName || state.currentUser || ''} )`;
+
+            const tbody = document.getElementById('print-items-tbody');
+            const items = orderData.items || [];
+
+            if (items.length === 0) {
+                const qty = Number(orderData.totalQty) || 0;
+                const total = Number(orderData.totalValue) || 0;
+                const price = orderData.price || (qty ? Math.round(total / qty) : 0);
+                tbody.innerHTML = `
+                    <tr>
+                        <td class="py-2 px-2">1</td>
+                        <td class="py-2 px-2 font-medium">${orderData.productName || 'Item Order'}</td>
+                        <td class="py-2 px-2">${orderData.packaging || '-'}</td>
+                        <td class="py-2 px-2">${orderData.unit || '-'}</td>
+                        <td class="py-2 px-2 text-right">${formatRupiah(price)}</td>
+                        <td class="py-2 px-2 text-center">${qty.toLocaleString('id-ID')}</td>
+                        <td class="py-2 px-2 text-right font-semibold">${formatRupiah(total)}</td>
+                    </tr>
+                `;
+                document.getElementById('print-grand-qty').textContent = qty.toLocaleString('id-ID');
+                document.getElementById('print-grand-total').textContent = formatRupiah(total);
+            } else {
+                let gQty = 0;
+                let gTotal = 0;
+                tbody.innerHTML = items.map((item, i) => {
+                    gQty += Number(item.qty) || 0;
+                    gTotal += Number(item.total) || 0;
+                    return `
+                        <tr>
+                            <td class="py-2 px-2">${i + 1}</td>
+                            <td class="py-2 px-2 font-medium">${item.name}</td>
+                            <td class="py-2 px-2">${item.packaging}</td>
+                            <td class="py-2 px-2">${item.unit}</td>
+                            <td class="py-2 px-2 text-right">${formatRupiah(item.price)}</td>
+                            <td class="py-2 px-2 text-center">${Number(item.qty).toLocaleString('id-ID')}</td>
+                            <td class="py-2 px-2 text-right font-semibold">${formatRupiah(item.total)}</td>
+                        </tr>
+                    `;
+                }).join('');
+                document.getElementById('print-grand-qty').textContent = gQty.toLocaleString('id-ID');
+                document.getElementById('print-grand-total').textContent = formatRupiah(gTotal);
+            }
+            openModal('modal-print');
+        }
+
+        function openPrintPreviewCurrent() {
+            const storeName = (document.getElementById('order-store-input').value || document.getElementById('order-store').value || '').trim();
+            if (!storeName || state.currentOrder.items.length === 0) {
+                showToast('Pilih toko dan tambahkan minimal 1 item untuk mencetak nota!', 'error');
+                return;
+            }
+            renderPrintModal({
+                orderNo: document.getElementById('order-number').value,
+                storeName: storeName,
+                salesName: state.currentUser,
+                date: document.getElementById('order-date').value || getTodayISO(),
+                items: state.currentOrder.items
+            });
+        }
+
+        function printHistoryOrder(idx) {
+            const order = state.historyList[idx];
+            if (order) renderPrintModal(order);
+        }
+
+        // ==========================================
+        // MANAJEMEN MASTER DATA (PRODUK, TOKO, SALES)
+        // ==========================================
+        function switchMasterSubTab(sub) {
+            ['products', 'stores', 'sales'].forEach(s => {
+                document.getElementById(`master-view-${s}`).classList.add('hidden');
+                document.getElementById(`subtab-${s}`).className = 'px-4 py-2 rounded-xl text-sm font-semibold bg-gray-100 text-gray-600 hover:bg-gray-200 transition whitespace-nowrap';
+            });
+            document.getElementById(`master-view-${sub}`).classList.remove('hidden');
+            document.getElementById(`subtab-${sub}`).className = 'px-4 py-2 rounded-xl text-sm font-semibold bg-blue-600 text-white transition whitespace-nowrap';
+        }
+
+        function renderMasterProducts() {
+            const q = (document.getElementById('search-master-products').value || '').toLowerCase();
+            const tbody = document.getElementById('tbody-master-products');
+            const filtered = state.productsList.map((p, idx) => ({ ...p, idx })).filter(p => p.name.toLowerCase().includes(q));
+            tbody.innerHTML = filtered.map(p => `
+                <tr class="hover:bg-gray-50">
+                    <td class="py-2.5 px-3 font-medium text-gray-900">${p.name}</td>
+                    <td class="py-2.5 px-3 text-gray-600">${p.packaging}</td>
+                    <td class="py-2.5 px-3 text-gray-600">${p.unit}</td>
+                    <td class="py-2.5 px-3 text-right font-semibold">${formatRupiah(p.price)}</td>
+                    <td class="py-2.5 px-3 text-center whitespace-nowrap">
+                        <button onclick="openProductModal(${p.idx})" class="text-blue-600 hover:bg-blue-50 p-1.5 rounded-lg mr-1"><i class="fas fa-edit"></i></button>
+                        <button onclick="deleteProduct(${p.idx})" class="text-red-600 hover:bg-red-50 p-1.5 rounded-lg"><i class="fas fa-trash"></i></button>
+                    </td>
+                </tr>
+            `).join('') || '<tr><td colspan="5" class="py-6 text-center text-gray-400">Tidak ada produk</td></tr>';
+        }
+
+        function openProductModal(idx = null) {
+            document.getElementById('prod-edit-index').value = idx !== null ? idx : '';
+            document.getElementById('modal-product-title').textContent = idx !== null ? 'Edit Produk' : 'Tambah Produk Baru';
+            if (idx !== null) {
+                const p = state.productsList[idx];
+                document.getElementById('prod-name').value = p.name;
+                document.getElementById('prod-packaging').value = p.packaging;
+                document.getElementById('prod-unit').value = p.unit;
+                document.getElementById('prod-price').value = p.price;
+            } else {
+                document.getElementById('form-product').reset();
+            }
+            openModal('modal-product');
+        }
+
+        document.getElementById('form-product').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const idx = document.getElementById('prod-edit-index').value;
+            const prev = idx !== '' ? state.productsList[idx] : null;
+            const item = {
+                id: prev?.id || `PRD-${Date.now().toString().slice(-4)}`,
+                name: document.getElementById('prod-name').value.trim(),
+                packaging: document.getElementById('prod-packaging').value.trim() || '-',
+                unit: document.getElementById('prod-unit').value.trim() || 'Pcs',
+                price: parseNumber(document.getElementById('prod-price').value)
+            };
+            if (idx !== '') state.productsList[idx] = item;
+            else state.productsList.unshift(item);
+            localStorage.setItem('canvas_products', JSON.stringify(state.productsList));
+            closeModal('modal-product');
+            refreshAllUI();
+            showToast('Data produk disimpan!');
+        });
+
+        function deleteProduct(idx) {
+            showConfirm('Hapus Produk?', `Hapus "${state.productsList[idx].name}" dari daftar?`, () => {
+                state.productsList.splice(idx, 1);
+                localStorage.setItem('canvas_products', JSON.stringify(state.productsList));
+                refreshAllUI();
+                showToast('Produk dihapus');
+            });
+        }
+
+        function renderMasterStores() {
+            const q = (document.getElementById('search-master-stores').value || '').toLowerCase();
+            const tbody = document.getElementById('tbody-master-stores');
+            const filtered = state.storesList.map((s, idx) => ({ ...s, idx })).filter(s => s.name.toLowerCase().includes(q));
+            tbody.innerHTML = filtered.map(s => `
+                <tr class="hover:bg-gray-50">
+                    <td class="py-2.5 px-3 font-medium text-gray-900">${s.name}</td>
+                    <td class="py-2.5 px-3 text-gray-600">${s.address || '-'}</td>
+                    <td class="py-2.5 px-3 text-center whitespace-nowrap">
+                        <button onclick="openStoreModal(${s.idx})" class="text-blue-600 hover:bg-blue-50 p-1.5 rounded-lg mr-1"><i class="fas fa-edit"></i></button>
+                        <button onclick="deleteStore(${s.idx})" class="text-red-600 hover:bg-red-50 p-1.5 rounded-lg"><i class="fas fa-trash"></i></button>
+                    </td>
+                </tr>
+            `).join('') || '<tr><td colspan="3" class="py-6 text-center text-gray-400">Tidak ada toko</td></tr>';
+        }
+
+        function openStoreModal(idx = null) {
+            document.getElementById('store-edit-index').value = idx !== null ? idx : '';
+            document.getElementById('modal-store-title').textContent = idx !== null ? 'Edit Toko' : 'Tambah Toko Baru';
+            if (idx !== null) {
+                const s = state.storesList[idx];
+                document.getElementById('store-name').value = s.name;
+                document.getElementById('store-address').value = s.address;
+            } else {
+                document.getElementById('form-store').reset();
+            }
+            openModal('modal-store');
+        }
+
+        document.getElementById('form-store').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const idx = document.getElementById('store-edit-index').value;
+            const item = {
+                name: document.getElementById('store-name').value.trim(),
+                address: document.getElementById('store-address').value.trim()
+            };
+            if (idx !== '') state.storesList[idx] = item;
+            else state.storesList.unshift(item);
+            localStorage.setItem('canvas_stores', JSON.stringify(state.storesList));
+            closeModal('modal-store');
+            refreshAllUI();
+            showToast('Data toko disimpan!');
+        });
+
+        function deleteStore(idx) {
+            showConfirm('Hapus Toko?', `Hapus "${state.storesList[idx].name}" dari daftar?`, () => {
+                state.storesList.splice(idx, 1);
+                localStorage.setItem('canvas_stores', JSON.stringify(state.storesList));
+                refreshAllUI();
+                showToast('Toko dihapus');
+            });
+        }
+
+        function renderMasterSales() {
+            const q = (document.getElementById('search-master-sales').value || '').toLowerCase();
+            const tbody = document.getElementById('tbody-master-sales');
+            const filtered = state.salesList.map((s, idx) => ({ ...s, idx })).filter(s => s.username.toLowerCase().includes(q));
+            tbody.innerHTML = filtered.map(s => `
+                <tr class="hover:bg-gray-50">
+                    <td class="py-2.5 px-3 font-medium text-gray-900">${s.username}</td>
+                    <td class="py-2.5 px-3 text-gray-600 font-mono">${s.password}</td>
+                    <td class="py-2.5 px-3 text-center whitespace-nowrap">
+                        <button onclick="openSalesModal(${s.idx})" class="text-blue-600 hover:bg-blue-50 p-1.5 rounded-lg mr-1"><i class="fas fa-edit"></i></button>
+                        <button onclick="deleteSales(${s.idx})" class="text-red-600 hover:bg-red-50 p-1.5 rounded-lg"><i class="fas fa-trash"></i></button>
+                    </td>
+                </tr>
+            `).join('') || '<tr><td colspan="3" class="py-6 text-center text-gray-400">Tidak ada data sales</td></tr>';
+        }
+
+        function openSalesModal(idx = null) {
+            document.getElementById('sales-edit-index').value = idx !== null ? idx : '';
+            document.getElementById('modal-sales-title').textContent = idx !== null ? 'Edit Sales' : 'Tambah Sales Baru';
+            if (idx !== null) {
+                const s = state.salesList[idx];
+                document.getElementById('sales-username').value = s.username;
+                document.getElementById('sales-password').value = s.password;
+            } else {
+                document.getElementById('form-sales').reset();
+            }
+            openModal('modal-sales');
+        }
+
+        document.getElementById('form-sales').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const idx = document.getElementById('sales-edit-index').value;
+            const item = {
+                username: document.getElementById('sales-username').value.trim(),
+                password: document.getElementById('sales-password').value.trim()
+            };
+            if (idx !== '') state.salesList[idx] = item;
+            else state.salesList.unshift(item);
+            localStorage.setItem('canvas_sales', JSON.stringify(state.salesList));
+            closeModal('modal-sales');
+            renderQuickLoginList();
+            refreshAllUI();
+            showToast('Data sales disimpan!');
+        });
+
+        function deleteSales(idx) {
+            showConfirm('Hapus Sales?', `Hapus akun sales "${state.salesList[idx].username}"?`, () => {
+                state.salesList.splice(idx, 1);
+                localStorage.setItem('canvas_sales', JSON.stringify(state.salesList));
+                renderQuickLoginList();
+                refreshAllUI();
+                showToast('Sales dihapus');
+            });
+        }
+
+        // ==========================================
+        // INISIALISASI SAAT HALAMAN DIBUKA
+        // ==========================================
+        window.addEventListener('DOMContentLoaded', async () => {
+            if (!localStorage.getItem('canvas_apps_script_url')) {
+                localStorage.setItem('canvas_apps_script_url', DEFAULT_APPS_SCRIPT_URL);
+            }
+            await syncAllData(false);
+            const savedUser = localStorage.getItem('canvas_logged_user');
+            const savedRole = localStorage.getItem('canvas_logged_role');
+            if (savedUser) {
+                state.currentUser = savedUser;
+                state.currentRole = savedRole || (isAdminUser(savedUser) ? 'admin' : 'sales');
+                enterMainApp();
+            }
+        });
+    </script>
+</body>
+</html>
